@@ -1314,7 +1314,7 @@ describe('quick edits on the table row (MYF-90)', () => {
 
     const row = screen.getByText('Coffee').closest('tr')!
     fireEvent.click(within(row).getByLabelText('Change category'))
-    fireEvent.click(within(row).getByText('Groceries'))
+    fireEvent.click(screen.getByRole('button', { name: 'Groceries' }))
 
     await waitFor(() => expect(mockUpdateTransaction).toHaveBeenCalledWith(1, { category_id: 2 }, null))
     expect(within(row).getByText('Groceries')).toBeInTheDocument()
@@ -1365,4 +1365,17 @@ test('on a phone, tapping the category on a card changes it without opening the 
   } finally {
     window.matchMedia = originalMatchMedia
   }
+})
+
+test("the row's category menu is not inside the row, so a dimmed (reconciled) row doesn't dim it (MYF-90)", async () => {
+  mockSearchTransactions.mockResolvedValue(searchResult([{ ...twoTxns[0], reconciled: true }]))
+  mockFetchAccounts.mockResolvedValue([baseAccount])
+  mockFetchCategories.mockResolvedValue([baseCategory])
+  renderWithProviders(<TransactionsPage onBack={() => {}} selectedUserId={null} onOpenCategorizer={() => {}} />)
+  await waitFor(() => expect(screen.getByText('Coffee')).toBeInTheDocument())
+
+  const row = screen.getByText('Coffee').closest('tr')!
+  fireEvent.click(within(row).getByLabelText('Change category'))
+  const search = screen.getByPlaceholderText('Search categories…')
+  expect(row.contains(search)).toBe(false)
 })
