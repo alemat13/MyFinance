@@ -1,6 +1,7 @@
 import {
   Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
+import { TooltipLabelProbe, useDismissibleTooltip } from '../../hooks/useDismissibleTooltip'
 import { MonthChartItem, NetMonthChartItem } from '../../api/client'
 import { Card, Table, Tbody, Td, Th, Thead, Tr } from '../ui'
 import { formatMoney } from '../../utils/currency'
@@ -61,6 +62,7 @@ export default function NetIncomeByMonthChart({ byMonth, netByMonth, startMonth,
   const bestNet = Math.max(...nets)
   const worstNet = Math.min(...nets)
   const hasExtremes = merged.length > 1 && bestNet !== worstNet
+  const tooltip = useDismissibleTooltip()
   const barClick = (kind: BarKind) => onOpenTransactions ? {
     cursor: 'pointer',
     onClick: (entry: { payload?: { month?: string } }) => onOpenTransactions(kind, entry?.payload?.month ?? null),
@@ -78,12 +80,14 @@ export default function NetIncomeByMonthChart({ byMonth, netByMonth, startMonth,
       {byMonth.length === 0 && netByMonth.length === 0 ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">No income or expense data for this range.</p>
       ) : (
+        <div {...tooltip.wrapperProps}>
         <ResponsiveContainer width="100%" height={280}>
-          <ComposedChart data={merged} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <ComposedChart data={merged} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} onClick={tooltip.onChartClick}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={GRID_STROKE} strokeOpacity={0.15} />
             <XAxis dataKey="month" {...AXIS_PROPS} />
             <YAxis {...AXIS_PROPS} />
-            <Tooltip formatter={tooltipFormatter} cursor={{ fill: 'currentColor', fillOpacity: 0.06 }} />
+            <TooltipLabelProbe labelRef={tooltip.labelRef} />
+            <Tooltip active={tooltip.tooltipActive} formatter={tooltipFormatter} cursor={{ fill: 'currentColor', fillOpacity: 0.06 }} />
             <Legend
               wrapperStyle={{ fontSize: 12, cursor: onOpenTransactions ? 'pointer' : undefined }}
               onClick={(entry: { dataKey?: unknown }) => {
@@ -99,6 +103,7 @@ export default function NetIncomeByMonthChart({ byMonth, netByMonth, startMonth,
             <Line dataKey="net" name="Net" stroke={TREND_LINE} dot={false} strokeWidth={2} />
           </ComposedChart>
         </ResponsiveContainer>
+        </div>
       )}
 
       {!(byMonth.length === 0 && netByMonth.length === 0) && (

@@ -1,6 +1,7 @@
 import {
   Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
+import { TooltipLabelProbe, useDismissibleTooltip } from '../../hooks/useDismissibleTooltip'
 import { ChartCategoryOut, MonthCategoryChartItem, ParentCategoryOut } from '../../api/client'
 import { Card } from '../ui'
 import { formatMoney } from '../../utils/currency'
@@ -51,6 +52,8 @@ export default function SpendingByMonthChart({
     if (parentCategory == null && categoryId != null) onDrill(categoryId)
     else onOpenTransactions(categoryId, month)
   }
+
+  const tooltip = useDismissibleTooltip()
 
   // Biggest first, the zero segments left out, the month's total last.
   const renderTooltip = ({ active, payload, label }: { active?: boolean; payload?: readonly TooltipEntry[]; label?: unknown }) => {
@@ -111,13 +114,15 @@ export default function SpendingByMonthChart({
         <p className="text-sm text-slate-500 dark:text-slate-400">No spending data for this range.</p>
       ) : (
         <>
+          <div {...tooltip.wrapperProps}>
           <ResponsiveContainer width="100%" height={280}>
-            <ComposedChart data={pivoted} stackOffset="sign" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <ComposedChart data={pivoted} stackOffset="sign" margin={{ top: 8, right: 8, left: 0, bottom: 0 }} onClick={tooltip.onChartClick}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={GRID_STROKE} strokeOpacity={0.15} />
               <XAxis dataKey="month" {...AXIS_PROPS} />
               <YAxis {...AXIS_PROPS} />
               <ReferenceLine y={0} stroke="currentColor" strokeOpacity={0.4} />
-              <Tooltip content={renderTooltip} cursor={{ fill: 'currentColor', fillOpacity: 0.06 }} />
+              <TooltipLabelProbe labelRef={tooltip.labelRef} />
+              <Tooltip active={tooltip.tooltipActive} content={renderTooltip} cursor={{ fill: 'currentColor', fillOpacity: 0.06 }} />
               {categories.map((c, i) => (
                 <Bar
                   key={categoryDataKey(c.category_id)}
@@ -133,6 +138,7 @@ export default function SpendingByMonthChart({
               <Line dataKey="total" name="Total" stroke={TREND_LINE} dot={false} strokeWidth={2} />
             </ComposedChart>
           </ResponsiveContainer>
+          </div>
 
           <div className="flex flex-wrap gap-2 mt-3">
             {categories.map((c, i) => (

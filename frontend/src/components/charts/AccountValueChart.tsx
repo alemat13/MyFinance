@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { TooltipLabelProbe, useDismissibleTooltip } from '../../hooks/useDismissibleTooltip'
 import { AccountValuePoint } from '../../api/client'
 import { Card } from '../ui'
 import { formatMoney } from '../../utils/currency'
@@ -39,6 +40,7 @@ export default function AccountValueChart({ accountId, name, currency, points, p
   const [period, setPeriod] = useState<ValuePeriod>('ALL')
   const shared = percentage < 100
   const [showTotal, setShowTotal] = useState(false)
+  const tooltip = useDismissibleTooltip()
   const summary = summarizeAccountValue(points, period, today, shared && showTotal ? 100 : percentage)
   const gradientId = `account-value-${accountId}`
 
@@ -101,8 +103,9 @@ export default function AccountValueChart({ accountId, name, currency, points, p
             </div>
           </div>
 
-          <ResponsiveContainer width="100%" height={240} className="mt-3">
-            <ComposedChart data={summary.points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <div {...tooltip.wrapperProps} className="mt-3">
+          <ResponsiveContainer width="100%" height={240}>
+            <ComposedChart data={summary.points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} onClick={tooltip.onChartClick}>
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={VALUE_COLOR} stopOpacity={0.18} />
@@ -117,7 +120,9 @@ export default function AccountValueChart({ accountId, name, currency, points, p
                 {...AXIS_PROPS}
               />
               <YAxis width={56} tickFormatter={(v: number) => compact(v, currency)} {...AXIS_PROPS} />
+              <TooltipLabelProbe labelRef={tooltip.labelRef} />
               <Tooltip
+                active={tooltip.tooltipActive}
                 labelFormatter={(t) => formatDay(new Date(Number(t)).toISOString().slice(0, 10))}
                 formatter={(v) => formatMoney(Number(v ?? 0), currency)}
               />
@@ -131,6 +136,7 @@ export default function AccountValueChart({ accountId, name, currency, points, p
               />
             </ComposedChart>
           </ResponsiveContainer>
+          </div>
         </>
       )}
 
