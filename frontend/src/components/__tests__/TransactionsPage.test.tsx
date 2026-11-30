@@ -1259,3 +1259,110 @@ test('Link appears once two rows are ticked and links them; a linked row shows t
   fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }))
   await waitFor(() => expect(mockCreateTransactionLink).toHaveBeenCalledWith([1, 2], null, null))
 })
+
+describe('quick edits on the table row (MYF-90)', () => {
+  const groceries = { id: 2, name: 'Groceries', type: 'Expense', splits: [] }
+
+  beforeEach(() => {
+    mockSearchTransactions.mockResolvedValue(searchResult(twoTxns))
+    mockFetchAccounts.mockResolvedValue([baseAccount])
+    mockFetchCategories.mockResolvedValue([baseCategory, groceries])
+  })
+
+  test('the pencil turns the payee into a text box; Enter saves it without opening the detail', async () => {
+    mockUpdateTransaction.mockResolvedValue({ ...twoTxns[0], payee: 'Espresso' })
+    renderWithProviders(<TransactionsPage onBack={() => {}} selectedUserId={null} onOpenCategorizer={() => {}} />)
+    await waitFor(() => expect(screen.getByText('Coffee')).toBeInTheDocument())
+    mockSearchTransactions.mockClear()
+
+    fireEvent.click(screen.getByLabelText('Rename Coffee'))
+    const box = screen.getByRole('textbox', { name: 'Payee' })
+    expect(box).toHaveValue('Coffee')
+    fireEvent.change(box, { target: { value: '  Espresso ' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+
+    await waitFor(() => expect(mockUpdateTransaction).toHaveBeenCalledWith(1, { payee: 'Espresso' }, null))
+    expect(await screen.findByText('Espresso')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Payee' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mockSearchTransactions).not.toHaveBeenCalled()
+  })
+
+  test('Escape, a blank or an unchanged payee save nothing', async () => {
+    renderWithProviders(<TransactionsPage onBack={() => {}} selectedUserId={null} onOpenCategorizer={() => {}} />)
+    await waitFor(() => expect(screen.getByText('Coffee')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByLabelText('Rename Coffee'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Payee' }), { target: { value: 'Other' } })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Payee' }), { key: 'Escape' })
+    expect(screen.getByText('Coffee')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByLabelText('Rename Coffee'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Payee' }), { target: { value: '   ' } })
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Payee' }))
+
+    fireEvent.click(screen.getByLabelText('Rename Coffee'))
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Payee' }))
+
+    expect(mockUpdateTransaction).not.toHaveBeenCalled()
+  })
+
+  test('the category picker on the row saves the category in place', async () => {
+    mockUpdateTransaction.mockResolvedValue({ ...twoTxns[0], category_id: 2, category_name: 'Groceries' })
+    renderWithProviders(<TransactionsPage onBack={() => {}} selectedUserId={null} onOpenCategorizer={() => {}} />)
+    await waitFor(() => expect(screen.getByText('Coffee')).toBeInTheDocument())
+
+    const row = screen.getByText('Coffee').closest('tr')!
+    fireEvent.click(within(row).getByLabelText('Change category'))
+    fireEvent.click(within(row).getByText('Groceries'))
+
+    await waitFor(() => expect(mockUpdateTransaction).toHaveBeenCalledWith(1, { category_id: 2 }, null))
+    expect(within(row).getByText('Groceries')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('a failed quick edit reloads the list and says why', async () => {
+    mockUpdateTransaction.mockRejectedValue(new Error('Server said no'))
+    renderWithProviders(<TransactionsPage onBack={() => {}} selectedUserId={null} onOpenCategorizer={() => {}} />)
+    await waitFor(() => expect(screen.getByText('Coffee')).toBeInTheDocument())
+    mockSearchTransactions.mockClear()
+
+    fireEvent.click(screen.getByLabelText('Rename Coffee'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Payee' }), { target: { value: 'Espresso' } })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Payee' }), { key: 'Enter' })
+
+    expect(await screen.findByText('Server said no')).toBeInTheDocument()
+    expect(mockSearchTransactions).toHaveBeenCalled()
+  })
+})
+
+test('on a phone, tapping the category on a card changes it without opening the transaction (MYF-90)', async () => {
+  const originalMatchMedia = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: query === '(max-width: 767px)',
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+
+  try {
+    const groceries = { id: 2, name: 'Groceries', type: 'Expense', splits: [] }
+    mockSearchTransactions.mockResolvedValue(searchResult(twoTxns))
+    mockFetchAccounts.mockResolvedValue([baseAccount])
+    mockFetchCategories.mockResolvedValue([baseCategory, groceries])
+    mockUpdateTransaction.mockResolvedValue({ ...twoTxns[0], category_id: 2, category_name: 'Groceries' })
+
+    renderWithProviders(<TransactionsPage onBack={() => {}} selectedUserId={null} onOpenCategorizer={() => {}} />)
+    await waitFor(() => expect(screen.getByText('Coffee')).toBeInTheDocument())
+
+    fireEvent.click(screen.getAllByLabelText('Change category')[0])
+    fireEvent.click(screen.getByText('Groceries'))
+
+    await waitFor(() => expect(mockUpdateTransaction).toHaveBeenCalledWith(1, { category_id: 2 }, null))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mockFetchTransaction).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText(/^Rename/)).not.toBeInTheDocument()
+  } finally {
+    window.matchMedia = originalMatchMedia
+  }
+})

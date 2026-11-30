@@ -1,6 +1,8 @@
 import { Fragment } from 'react'
 import { CheckCircle2, Circle } from 'lucide-react'
-import { Card, CategoryBadge, IconButton } from '../ui'
+import { Category, Transaction } from '../../api/client'
+import { Card, IconButton } from '../ui'
+import CategoryPicker from '../CategoryPicker'
 import TagChips from '../TagChips'
 import { formatMoney } from '../../utils/currency'
 import { myShareFor, balanceFor, formatDateGroupHeader } from '../../utils/transactions'
@@ -10,7 +12,13 @@ import { CheckpointIcon, CheckpointPeriod, LinkedIcon, TransactionRowsProps } fr
 export default function TransactionCardList({
   transactions, groupByDate, selectedUserId, allAccounts, selectedIds,
   onToggleSelected, onToggleReconciled, onOpen, sumByCurrency,
-}: TransactionRowsProps) {
+  categories, onChangeCategory,
+}: TransactionRowsProps & {
+  categories: Category[]
+  // Tapping the category opens the picker on the card; the rest of the card
+  // still opens the transaction.
+  onChangeCategory: (t: Transaction, categoryId: number | null) => void
+}) {
   const showMyColumns = selectedUserId != null
   return (
     <div className="space-y-2">
@@ -64,7 +72,14 @@ export default function TransactionCardList({
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 mt-1">
-                    <CategoryBadge name={t.category_name} color={t.category_color} icon={t.category_icon} />
+                    <div className="shrink-0" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+                      <CategoryPicker
+                        variant="inline"
+                        categories={categories}
+                        value={t.category_id}
+                        onChange={id => { if (id !== t.category_id) onChangeCategory(t, id) }}
+                      />
+                    </div>
                     <span className="text-xs text-slate-500 dark:text-slate-400 truncate">{t.account_name}</span>
                   </div>
                   {t.checkpoint_value != null && <CheckpointPeriod since={t.checkpoint_since} className="mt-1" />}

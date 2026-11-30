@@ -402,6 +402,25 @@ In the Excel file, **Date** and **Accounting Month** are real Excel dates (shown
 `dd/mm/yyyy` and `mm/yyyy`), so you can sort, filter and group by them, and amounts
 are real numbers. The CSV keeps them as `YYYY-MM-DD` / `YYYY-MM` text.
 
+#### Quick edits on the row
+
+On a wider screen, two fields can be changed straight from the table, without opening
+the transaction:
+
+- **Payee**: hover over a row and click the ✏️ pencil next to the payee. It turns into
+  a text box: **Enter** (or clicking elsewhere) saves, **Escape** gives up. A blank or
+  unchanged payee saves nothing.
+- **Category**: click the category on the row to open the category picker (with its
+  search box) and choose another one, or *Uncategorized*. The split is kept as it was,
+  as when you change the category in the transaction's panel.
+
+The row updates at once and the change shows in its History like any other edit. If
+it can't be saved, the list reloads and a message says why. A row edited this way stays
+on screen until the list reloads, even if your filter no longer matches it (for
+example after filing an uncategorized row). On a phone, tapping the category on a card opens the
+same picker (the rest of the card still opens the transaction); the payee is changed
+in the transaction's panel.
+
 ### Adding or editing a transaction
 
 Clicking **+ New Transaction** or an existing row both open the same panel. The form

@@ -18,6 +18,10 @@ interface CategoryPickerProps {
    *  with anyLabel): the menu stays open and `value`/`onChange` are unused. */
   values?: number[]
   onChangeMany?: (ids: number[]) => void
+  /** "inline": a row of a list (the Transactions table) — the trigger is the
+   *  bare badge, and the menu is placed on the screen (fixed) so the table's
+   *  scrolling box can't cut it off; it opens upwards near the bottom. */
+  variant?: 'field' | 'inline'
 }
 
 const MENU_WIDTH = 288
@@ -27,8 +31,10 @@ const triggerClasses =
 
 export default function CategoryPicker({
   categories, value, onChange, allowUncategorized = true, placeholder = 'Uncategorized', className = '', anyLabel,
-  values, onChangeMany,
+  values, onChangeMany, variant = 'field',
 }: CategoryPickerProps) {
+  const inline = variant === 'inline'
+  const [fixedPos, setFixedPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
@@ -60,6 +66,18 @@ export default function CategoryPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
+  // Where an inline menu goes on the screen: below the trigger when a full
+  // list fits there (about 360px), above it otherwise.
+  const place = () => {
+    const rect = ref.current?.getBoundingClientRect()
+    if (!rect) return
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8))
+    const roomBelow = window.innerHeight - rect.bottom
+    setFixedPos(roomBelow >= 360 || roomBelow >= rect.top
+      ? { left, top: rect.bottom + 4 }
+      : { left, bottom: window.innerHeight - rect.top + 4 })
+  }
+
   // A menu wider than the room left of it would run off the right edge of a
   // phone screen (and scroll the page sideways): anchor it to the trigger's
   // right edge then, as AccountPicker does.
@@ -67,13 +85,24 @@ export default function CategoryPicker({
     if (!open) return
     const rect = ref.current?.getBoundingClientRect()
     setAlignRight(!!rect && rect.left + MENU_WIDTH > window.innerWidth - 8)
-  }, [open])
+    if (inline) place()
+  }, [open, inline])
+
+  // A fixed menu would stay put while the page scrolls under it: it follows
+  // its trigger instead. Closing it there would also shut it the moment a
+  // phone's keyboard opens for the search box (that resizes the window).
+  useEffect(() => {
+    if (!open || !inline) return
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place) }
+  }, [open, inline])
 
   // Inside a scrolling window (a modal's body), a menu opened near the bottom
   // was cut off by it: scroll just enough to bring the whole menu into view.
   useEffect(() => {
-    if (open) menuRef.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [open])
+    if (open && !inline) menuRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, inline])
 
   const searching = search.trim().length > 0
 
@@ -113,7 +142,16 @@ export default function CategoryPicker({
 
   return (
     <div className={`relative ${className}`} ref={ref}>
-      <button type="button" className={`${triggerClasses} min-w-[160px] w-full`} onClick={() => setOpen(o => !o)}>
+      <button
+        type="button"
+        className={inline
+          ? 'group/cat inline-flex max-w-full items-center whitespace-nowrap gap-1 rounded-md px-1 py-0.5 -mx-1 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer'
+          : `${triggerClasses} min-w-[160px] w-full`}
+        aria-label={inline ? 'Change category' : undefined}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(o => !o)}
+      >
         {multi ? (
           values.length === 0
             ? <span className="text-slate-500 dark:text-slate-400 truncate">{anyLabel ?? placeholder}</span>
@@ -127,10 +165,14 @@ export default function CategoryPicker({
           : anyLabel && value !== UNCATEGORIZED_ID
             ? <span className="text-slate-500 dark:text-slate-400 truncate">{anyLabel}</span>
             : <CategoryBadge name={null} />}
-        <ChevronDown size={14} className="text-slate-400 shrink-0" />
+        <ChevronDown size={14} className={`text-slate-400 shrink-0 ${inline ? 'opacity-0 group-hover/cat:opacity-100 group-focus-visible/cat:opacity-100' : ''}`} />
       </button>
       {open && (
-        <div ref={menuRef} className={`absolute z-10 mt-1 w-72 max-w-[calc(100vw-1rem)] ${alignRight ? 'right-0' : 'left-0'} rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg`}>
+        <div
+          ref={menuRef}
+          style={inline && fixedPos ? { position: 'fixed', ...fixedPos } : undefined}
+          className={`${inline ? 'fixed z-30' : `absolute z-10 mt-1 ${alignRight ? 'right-0' : 'left-0'}`} w-72 max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg text-left font-normal`}
+        >
           <div className="p-2 border-b border-slate-100 dark:border-slate-700">
             <input
               autoFocus
