@@ -1312,6 +1312,8 @@ Two charts are shown:
   and the chart's currency when there are several. "Uncategorized" opens its
   transactions the same way straight from the overview. The filter arrives as advanced
   conditions you can then change.
+  On a phone, tapping a month shows its tooltip; tap the same month again, tap anywhere
+  outside the chart or scroll the page to close it. This works the same on all three charts.
 - **Net income per month** — green income bars and red expense bars per month, plus a
   black line tracing the net (income minus expense) per month.
   Click a bar to open the Transactions screen on exactly the transactions it adds up:
