@@ -66,6 +66,18 @@ export default function CategoryPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
+  // Where an inline menu goes on the screen: below the trigger when a full
+  // list fits there (about 360px), above it otherwise.
+  const place = () => {
+    const rect = ref.current?.getBoundingClientRect()
+    if (!rect) return
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8))
+    const roomBelow = window.innerHeight - rect.bottom
+    setFixedPos(roomBelow >= 360 || roomBelow >= rect.top
+      ? { left, top: rect.bottom + 4 }
+      : { left, bottom: window.innerHeight - rect.top + 4 })
+  }
+
   // A menu wider than the room left of it would run off the right edge of a
   // phone screen (and scroll the page sideways): anchor it to the trigger's
   // right edge then, as AccountPicker does.
@@ -73,27 +85,17 @@ export default function CategoryPicker({
     if (!open) return
     const rect = ref.current?.getBoundingClientRect()
     setAlignRight(!!rect && rect.left + MENU_WIDTH > window.innerWidth - 8)
-    if (inline && rect) {
-      const left = Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8))
-      // About the height of the search box plus a full list: below the
-      // trigger when it fits, above it otherwise.
-      const roomBelow = window.innerHeight - rect.bottom
-      setFixedPos(roomBelow >= 360 || roomBelow >= rect.top
-        ? { left, top: rect.bottom + 4 }
-        : { left, bottom: window.innerHeight - rect.top + 4 })
-    }
+    if (inline) place()
   }, [open, inline])
 
-  // A fixed menu would stay put while the page scrolls away under it: close it.
+  // A fixed menu would stay put while the page scrolls under it: it follows
+  // its trigger instead. Closing it there would also shut it the moment a
+  // phone's keyboard opens for the search box (that resizes the window).
   useEffect(() => {
     if (!open || !inline) return
-    const close = (e: Event) => {
-      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return
-      setOpen(false); setSearch('')
-    }
-    window.addEventListener('scroll', close, true)
-    window.addEventListener('resize', close)
-    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close) }
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place) }
   }, [open, inline])
 
   // Inside a scrolling window (a modal's body), a menu opened near the bottom
@@ -143,7 +145,7 @@ export default function CategoryPicker({
       <button
         type="button"
         className={inline
-          ? 'group/cat inline-flex max-w-full items-center gap-1 rounded-md px-1 py-0.5 -mx-1 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer'
+          ? 'group/cat inline-flex max-w-full items-center whitespace-nowrap gap-1 rounded-md px-1 py-0.5 -mx-1 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer'
           : `${triggerClasses} min-w-[160px] w-full`}
         aria-label={inline ? 'Change category' : undefined}
         aria-haspopup="listbox"

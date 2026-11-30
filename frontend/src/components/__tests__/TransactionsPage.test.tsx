@@ -1335,3 +1335,34 @@ describe('quick edits on the table row (MYF-90)', () => {
     expect(mockSearchTransactions).toHaveBeenCalled()
   })
 })
+
+test('on a phone, tapping the category on a card changes it without opening the transaction (MYF-90)', async () => {
+  const originalMatchMedia = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: query === '(max-width: 767px)',
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+
+  try {
+    const groceries = { id: 2, name: 'Groceries', type: 'Expense', splits: [] }
+    mockSearchTransactions.mockResolvedValue(searchResult(twoTxns))
+    mockFetchAccounts.mockResolvedValue([baseAccount])
+    mockFetchCategories.mockResolvedValue([baseCategory, groceries])
+    mockUpdateTransaction.mockResolvedValue({ ...twoTxns[0], category_id: 2, category_name: 'Groceries' })
+
+    renderWithProviders(<TransactionsPage onBack={() => {}} selectedUserId={null} onOpenCategorizer={() => {}} />)
+    await waitFor(() => expect(screen.getByText('Coffee')).toBeInTheDocument())
+
+    fireEvent.click(screen.getAllByLabelText('Change category')[0])
+    fireEvent.click(screen.getByText('Groceries'))
+
+    await waitFor(() => expect(mockUpdateTransaction).toHaveBeenCalledWith(1, { category_id: 2 }, null))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mockFetchTransaction).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText(/^Rename/)).not.toBeInTheDocument()
+  } finally {
+    window.matchMedia = originalMatchMedia
+  }
+})

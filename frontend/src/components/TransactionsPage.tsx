@@ -605,6 +605,8 @@ export default function TransactionsPage({ onBack, selectedUserId, onOpenCategor
           onToggleReconciled={toggleReconciled}
           onOpen={openDetail}
           sumByCurrency={sumByCurrency}
+          categories={categories}
+          onChangeCategory={changeCategory}
         />
       )}
 
