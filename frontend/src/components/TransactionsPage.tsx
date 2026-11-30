@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Link2 } from 'lucide-react'
 import {
-  Transaction, GlobalSplitWeight,
+  Transaction, TransactionUpdate, GlobalSplitWeight,
   Account, Category, User, Tag, TransactionSearchRequest, SavedFilter, HistoryGroupRef,
   fetchAccounts, fetchCategories, fetchUsers, fetchSplitWeights, fetchTags, searchTransactions, updateTransaction,
 } from '../api/client'
@@ -422,6 +422,29 @@ export default function TransactionsPage({ onBack, selectedUserId, onOpenCategor
       })
   }
 
+  // The table's quick edits: the row changes at once, then takes the saved
+  // version (category name, colour, recomputed shares) back from the server.
+  // It stays on screen until the next reload even if the filter no longer
+  // matches it, so the edit can be seen. A failed save reloads the page.
+  const quickUpdate = (t: Transaction, patch: Partial<Transaction>, data: TransactionUpdate) => {
+    setTransactions(current => current.map(row => row.id === t.id ? { ...row, ...patch } : row))
+    updateTransaction(t.id, data, selectedUserId)
+      .then(saved => setTransactions(current => current.map(row => row.id === saved.id ? saved : row)))
+      .catch(err => {
+        loadTransactions()
+        showToast(err.message)
+      })
+  }
+  const renamePayee = (t: Transaction, payee: string) => quickUpdate(t, { payee }, { payee })
+  const changeCategory = (t: Transaction, categoryId: number | null) => {
+    const category = categories.find(c => c.id === categoryId) ?? null
+    quickUpdate(
+      t,
+      { category_id: categoryId, category_name: category?.name ?? null, category_color: category?.color ?? null, category_icon: category?.icon ?? null },
+      { category_id: categoryId },
+    )
+  }
+
   const closeDetail = () => {
     setDetailTarget(null)
     patchQueryParams({ transaction: undefined })
@@ -598,6 +621,9 @@ export default function TransactionsPage({ onBack, selectedUserId, onOpenCategor
           sumByCurrency={sumByCurrency}
           allSelected={allSelected}
           onToggleSelectAll={toggleSelectAll}
+          categories={categories}
+          onRenamePayee={renamePayee}
+          onChangeCategory={changeCategory}
         />
       )}
 
