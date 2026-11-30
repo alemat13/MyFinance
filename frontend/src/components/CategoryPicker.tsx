@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { Category } from '../api/client'
 import { CategoryBadge } from './ui'
@@ -51,7 +52,8 @@ export default function CategoryPicker({
   useEffect(() => {
     if (!open) return
     const onMouseDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setSearch('') }
+      const target = e.target as Node
+      if (ref.current && !ref.current.contains(target) && !menuRef.current?.contains(target)) { setOpen(false); setSearch('') }
     }
     document.addEventListener('mousedown', onMouseDown)
     return () => document.removeEventListener('mousedown', onMouseDown)
@@ -140,6 +142,93 @@ export default function CategoryPicker({
     </span>
   ) : null
 
+  // Inline, the menu goes to the end of the page (a portal): inside the row it
+  // took on the row's own look, such as a reconciled row's transparency.
+  const menu = open && (
+    <div
+      ref={menuRef}
+      style={inline && fixedPos ? { position: 'fixed', ...fixedPos } : undefined}
+      className={`${inline ? 'fixed z-30' : `absolute z-10 mt-1 ${alignRight ? 'right-0' : 'left-0'}`} w-72 max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg text-left font-normal`}
+    >
+      <div className="p-2 border-b border-slate-100 dark:border-slate-700">
+        <input
+          autoFocus
+          placeholder="Search categories…"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          className="w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
+        />
+      </div>
+      <div className="max-h-72 overflow-y-auto py-1">
+        {(anyLabel || allowUncategorized) && !searching && !multi && (
+          <button
+            type="button"
+            onClick={() => select(null)}
+            className={`flex w-full items-center px-2 py-1.5 text-sm text-left hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer ${!multi && value == null ? 'bg-slate-50 dark:bg-slate-700' : ''}`}
+          >
+            {anyLabel ?? placeholder}
+          </button>
+        )}
+        {anyLabel && !searching && (
+          <button
+            type="button"
+            role={multi ? 'option' : undefined}
+            aria-selected={multi ? isSelected(UNCATEGORIZED_ID) : undefined}
+            onClick={() => select(UNCATEGORIZED_ID)}
+            className={`flex w-full items-center px-2 py-1.5 text-sm text-left hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer ${isSelected(UNCATEGORIZED_ID) ? 'bg-slate-50 dark:bg-slate-700' : ''}`}
+          >
+            {tick(UNCATEGORIZED_ID)}
+            <CategoryBadge name={null} />
+          </button>
+        )}
+        {visibleGroups.length === 0 && (
+          <div className="px-2 py-3 text-xs text-slate-400 text-center">No matching categories</div>
+        )}
+        {visibleGroups.map(g => {
+          const isExpanded = searching ? g.childrenToShow.length > 0 : expanded.has(g.parent.id)
+          return (
+            <div key={g.parent.id}>
+              <div
+                className={`flex items-center w-full px-2 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer ${isSelected(g.parent.id) ? 'bg-slate-50 dark:bg-slate-700' : ''}`}
+              >
+                {g.children.length > 0 ? (
+                  <button
+                    type="button"
+                    title={isExpanded ? 'Collapse' : 'Expand'}
+                    onClick={e => { e.stopPropagation(); toggleExpanded(g.parent.id) }}
+                    className="mr-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </button>
+                ) : (
+                  <span className="w-[14px] mr-1" />
+                )}
+                <button type="button" onClick={() => select(g.parent.id)} className="flex-1 flex items-center justify-between text-left cursor-pointer"
+                        role={multi ? 'option' : undefined} aria-selected={multi ? isSelected(g.parent.id) : undefined}>
+                  <span className="flex items-center">{tick(g.parent.id)}<CategoryBadge name={g.parent.name} color={g.parent.color} icon={g.parent.icon} /></span>
+                  {g.children.length > 0 && <span className="text-xs text-slate-400">{g.children.length}</span>}
+                </button>
+              </div>
+              {isExpanded && g.childrenToShow.map(child => (
+                <button
+                  key={child.id}
+                  type="button"
+                  role={multi ? 'option' : undefined}
+                  aria-selected={multi ? isSelected(child.id) : undefined}
+                  onClick={() => select(child.id)}
+                  className={`flex w-full items-center pl-7 pr-2 py-1.5 text-sm text-left hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer ${isSelected(child.id) ? 'bg-slate-50 dark:bg-slate-700' : ''}`}
+                >
+                  {tick(child.id)}
+                  <CategoryBadge name={child.name} color={child.color} icon={child.icon} />
+                </button>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+
   return (
     <div className={`relative ${className}`} ref={ref}>
       <button
@@ -167,90 +256,7 @@ export default function CategoryPicker({
             : <CategoryBadge name={null} />}
         <ChevronDown size={14} className={`text-slate-400 shrink-0 ${inline ? 'opacity-0 group-hover/cat:opacity-100 group-focus-visible/cat:opacity-100' : ''}`} />
       </button>
-      {open && (
-        <div
-          ref={menuRef}
-          style={inline && fixedPos ? { position: 'fixed', ...fixedPos } : undefined}
-          className={`${inline ? 'fixed z-30' : `absolute z-10 mt-1 ${alignRight ? 'right-0' : 'left-0'}`} w-72 max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg text-left font-normal`}
-        >
-          <div className="p-2 border-b border-slate-100 dark:border-slate-700">
-            <input
-              autoFocus
-              placeholder="Search categories…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
-            />
-          </div>
-          <div className="max-h-72 overflow-y-auto py-1">
-            {(anyLabel || allowUncategorized) && !searching && !multi && (
-              <button
-                type="button"
-                onClick={() => select(null)}
-                className={`flex w-full items-center px-2 py-1.5 text-sm text-left hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer ${!multi && value == null ? 'bg-slate-50 dark:bg-slate-700' : ''}`}
-              >
-                {anyLabel ?? placeholder}
-              </button>
-            )}
-            {anyLabel && !searching && (
-              <button
-                type="button"
-                role={multi ? 'option' : undefined}
-                aria-selected={multi ? isSelected(UNCATEGORIZED_ID) : undefined}
-                onClick={() => select(UNCATEGORIZED_ID)}
-                className={`flex w-full items-center px-2 py-1.5 text-sm text-left hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer ${isSelected(UNCATEGORIZED_ID) ? 'bg-slate-50 dark:bg-slate-700' : ''}`}
-              >
-                {tick(UNCATEGORIZED_ID)}
-                <CategoryBadge name={null} />
-              </button>
-            )}
-            {visibleGroups.length === 0 && (
-              <div className="px-2 py-3 text-xs text-slate-400 text-center">No matching categories</div>
-            )}
-            {visibleGroups.map(g => {
-              const isExpanded = searching ? g.childrenToShow.length > 0 : expanded.has(g.parent.id)
-              return (
-                <div key={g.parent.id}>
-                  <div
-                    className={`flex items-center w-full px-2 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer ${isSelected(g.parent.id) ? 'bg-slate-50 dark:bg-slate-700' : ''}`}
-                  >
-                    {g.children.length > 0 ? (
-                      <button
-                        type="button"
-                        title={isExpanded ? 'Collapse' : 'Expand'}
-                        onClick={e => { e.stopPropagation(); toggleExpanded(g.parent.id) }}
-                        className="mr-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      >
-                        {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                      </button>
-                    ) : (
-                      <span className="w-[14px] mr-1" />
-                    )}
-                    <button type="button" onClick={() => select(g.parent.id)} className="flex-1 flex items-center justify-between text-left cursor-pointer"
-                            role={multi ? 'option' : undefined} aria-selected={multi ? isSelected(g.parent.id) : undefined}>
-                      <span className="flex items-center">{tick(g.parent.id)}<CategoryBadge name={g.parent.name} color={g.parent.color} icon={g.parent.icon} /></span>
-                      {g.children.length > 0 && <span className="text-xs text-slate-400">{g.children.length}</span>}
-                    </button>
-                  </div>
-                  {isExpanded && g.childrenToShow.map(child => (
-                    <button
-                      key={child.id}
-                      type="button"
-                      role={multi ? 'option' : undefined}
-                      aria-selected={multi ? isSelected(child.id) : undefined}
-                      onClick={() => select(child.id)}
-                      className={`flex w-full items-center pl-7 pr-2 py-1.5 text-sm text-left hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer ${isSelected(child.id) ? 'bg-slate-50 dark:bg-slate-700' : ''}`}
-                    >
-                      {tick(child.id)}
-                      <CategoryBadge name={child.name} color={child.color} icon={child.icon} />
-                    </button>
-                  ))}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {inline && menu ? createPortal(menu, document.body) : menu}
     </div>
   )
 }
