@@ -1206,8 +1206,8 @@ On a card:
 - **Send to**: the address the alerts go to. It starts as the person's email from the
   Users screen and can be any address.
 - **Daily**: every morning, right after the 6:00 bank sync, what arrived since the last one. Pressing **Sync now** on the Bank Sync screen also sends it, during the day, to whoever has something new.
-- **Weekly**: Sunday evening, right after the 18:00 bank sync, what arrived during the week.
-- **Monthly**: on the last day of the month, right after the 18:00 bank sync, what arrived during the month.
+- **Weekly**: Sunday evening, right after the 22:00 bank sync, what arrived during the week.
+- **Monthly**: on the last day of the month, right after the 22:00 bank sync, what arrived during the month.
 
 Tick any combination and press **Save**. A frequency counts from the moment you switch it
 on: the first email only holds what arrives after that, never your whole history. When
