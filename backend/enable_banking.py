@@ -75,6 +75,12 @@ MAX_ROWS_PER_SYNC = 2000
 # Banks rate-limit account endpoints down to 4 calls per day, so there is no
 # value in syncing more often than this.
 MIN_SYNC_INTERVAL_HOURS = 6
+# Slack on that interval. The scheduler ticks exactly every 6 hours, but a
+# link's last_synced_at is stamped a few seconds into the previous tick (cold
+# start, the links synced before it), so the next tick found it 5 h 59 min
+# old and skipped it: one sync in two was lost (MYF-93). A duplicate tick
+# still lands within minutes of the claim, far inside this.
+SYNC_INTERVAL_SLACK = timedelta(minutes=30)
 # What Transaction.raw_source records for rows this module imports. The other
 # writer of those columns is the Linxo GDPR export backfill, which uses its
 # own value — the two vocabularies don't overlap.
@@ -425,7 +431,7 @@ def is_sync_due(link: BankAccountLink, now: datetime | None = None) -> bool:
     last = link.last_synced_at
     if last.tzinfo is None:
         last = last.replace(tzinfo=UTC)
-    return now - last >= timedelta(hours=MIN_SYNC_INTERVAL_HOURS)
+    return now - last >= timedelta(hours=MIN_SYNC_INTERVAL_HOURS) - SYNC_INTERVAL_SLACK
 
 
 @audit.batched
