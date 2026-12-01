@@ -498,6 +498,17 @@ def test_a_failed_link_still_waits_out_the_interval(linked_connection):
     assert enable_banking.is_sync_due(linked_connection) is False
 
 
+def test_next_scheduler_tick_is_due_despite_a_late_stamp(linked_connection):
+    """The previous tick stamped the link a few seconds after the hour; the
+    next one, exactly 6 hours after the hour, must not skip it (MYF-93)."""
+    stamped = datetime(2026, 12, 1, 5, 0, 52, tzinfo=UTC)
+    linked_connection.last_synced_at = stamped
+    linked_connection.last_sync_status = "success"
+    next_tick = datetime(2026, 12, 1, 11, 0, 1, tzinfo=UTC)
+    assert enable_banking.is_sync_due(linked_connection, next_tick) is True
+    assert enable_banking.is_sync_due(linked_connection, stamped + timedelta(hours=3)) is False
+
+
 def test_never_synced_link_is_due(linked_connection):
     assert enable_banking.is_sync_due(linked_connection) is True
 
