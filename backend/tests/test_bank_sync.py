@@ -407,6 +407,46 @@ def test_preexisting_rows_without_external_id_are_not_duplicated(
     assert db.query(Transaction).count() == 1
 
 
+def test_rows_booked_before_the_window_are_ignored(db, linked_connection, global_weights):
+    # MYF-95: the bank sent back rows booked months before the date_from it
+    # was asked for; they would duplicate rows restored without an identifier.
+    rows = enable_banking.normalize_transactions(
+        [
+            _booked("1390.79", "DBIT", "2026-09-05", entry_reference="old"),
+            _booked("12.00", "DBIT", "2026-11-26", entry_reference="edge"),
+            _booked("10.00", "DBIT", "2026-12-03", entry_reference="new"),
+        ]
+    )
+    created = enable_banking.import_transactions(
+        db, linked_connection, rows, date(2026, 11, 26), date(2026, 12, 3)
+    )
+
+    assert created == 2
+    assert {t.external_id for t in db.query(Transaction).all()} == {"edge", "new"}
+
+
+def test_a_row_made_before_the_window_but_booked_in_it_is_kept(
+    db, linked_connection, global_weights
+):
+    rows = enable_banking.normalize_transactions(
+        [
+            _booked(
+                "20.00",
+                "DBIT",
+                "2026-11-27",
+                entry_reference="weekend",
+                transaction_date="2026-11-24",
+            ),
+        ]
+    )
+    created = enable_banking.import_transactions(
+        db, linked_connection, rows, date(2026, 11, 26), date(2026, 12, 3)
+    )
+
+    assert created == 1
+    assert db.query(Transaction).one().date == date(2026, 11, 24)
+
+
 def test_legacy_guard_only_absorbs_as_many_rows_as_exist(db, linked_connection, global_weights):
     db.add(
         Transaction(
