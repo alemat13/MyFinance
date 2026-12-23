@@ -1,3 +1,4 @@
+import { Fragment, ReactNode } from 'react'
 import { Flag, Link2 } from 'lucide-react'
 import { Account, Transaction, TransactionSplit } from '../../api/client'
 import { formatMoney } from '../../utils/currency'
@@ -16,12 +17,18 @@ export interface TransactionRowsProps {
   onToggleReconciled: (t: Transaction) => void
   onOpen: (id: number) => void
   // The page's total of `values` over its rows, one figure per currency.
-  sumByCurrency: (values: (t: Transaction) => number) => string
+  sumByCurrency: (values: (t: Transaction) => number) => ReactNode
 }
 
 export const splitsDisplay = (splits: TransactionSplit[], currency: string) => {
   if (splits.length === 0) return <span className="text-slate-400">—</span>
-  return splits.map(s => `${s.user_name} ${formatMoney(s.share_amount, currency)}`).join(' / ')
+  // Breaks between people, or between a name and its amount, never after the minus sign.
+  return splits.map((s, i) => (
+    <Fragment key={s.user_id}>
+      {i > 0 && ' / '}
+      {s.user_name} <span className="whitespace-nowrap">{formatMoney(s.share_amount, currency)}</span>
+    </Fragment>
+  ))
 }
 
 // Marks a checkpoint: a row stating what its account is worth, whose amount

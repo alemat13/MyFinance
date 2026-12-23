@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Link2 } from 'lucide-react'
 import {
   Transaction, TransactionUpdate, GlobalSplitWeight,
@@ -455,7 +455,10 @@ export default function TransactionsPage({ onBack, selectedUserId, onOpenCategor
   const sumByCurrency = (values: (t: Transaction) => number) => {
     const totals = new Map<string, number>()
     transactions.forEach(t => totals.set(t.currency, (totals.get(t.currency) ?? 0) + values(t)))
-    return [...totals.entries()].map(([cur, v]) => formatMoney(v, cur)).join(' / ')
+    // Breaks between currencies only, never after a minus sign.
+    return [...totals.entries()].map(([cur, v], i) => (
+      <Fragment key={cur}>{i > 0 && ' / '}<span className="whitespace-nowrap">{formatMoney(v, cur)}</span></Fragment>
+    ))
   }
 
   if (error) {
