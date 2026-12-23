@@ -793,8 +793,8 @@ test('shows My share and Balance columns for a jointly-owned account, computed f
   expect(screen.getByText('My share')).toBeInTheDocument()
   expect(screen.getByText('Balance')).toBeInTheDocument()
   const row = screen.getByText('Grocery').closest('tr')!
-  expect(within(row).getByText('-$55.00')).toBeInTheDocument()
-  expect(within(row).getByText('-$5.00')).toBeInTheDocument()
+  expect(within(row).getByText('-$55.00', { selector: 'td' })).toBeInTheDocument()
+  expect(within(row).getByText('-$5.00', { selector: 'td' })).toBeInTheDocument()
 })
 
 test('Balance is positive when the user paid a shared expense from their own fully-owned account', async () => {
@@ -807,8 +807,8 @@ test('Balance is positive when the user paid a shared expense from their own ful
   await waitFor(() => expect(screen.getByText('Grocery')).toBeInTheDocument())
 
   const row = screen.getByText('Grocery').closest('tr')!
-  expect(within(row).getByText('-$55.00')).toBeInTheDocument()
-  expect(within(row).getByText('$45.00')).toBeInTheDocument()
+  expect(within(row).getByText('-$55.00', { selector: 'td' })).toBeInTheDocument()
+  expect(within(row).getByText('$45.00', { selector: 'td' })).toBeInTheDocument()
 })
 
 test('hides My share and Balance columns when no specific user is selected', async () => {

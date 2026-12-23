@@ -55,13 +55,13 @@ export default function TransactionTable({
   const showMyColumns = selectedUserId != null
   const columnCount = showMyColumns ? 8 : 6
   return (
-    <Table>
+    <Table className="max-lg:[&_td]:px-2 max-lg:[&_th]:px-2">
       <Thead>
         <Tr>
           <Th className="w-8">
             <input type="checkbox" checked={allSelected} onChange={onToggleSelectAll} aria-label="Select all on this page" />
           </Th>
-          <Th>Payee</Th>
+          <Th className="min-w-44 lg:min-w-60">Payee</Th>
           <Th>Category</Th>
           <Th>Account</Th>
           <Th className="text-right">Amount</Th>
@@ -117,7 +117,8 @@ export default function TransactionTable({
                   </span>
                 ) : (
                   <>
-                    <span>
+                    {/* A long bank reference breaks anywhere rather than widening the table. */}
+                    <span className="min-w-0 wrap-anywhere">
                       {t.payee}
                       {t.link_id != null && <LinkedIcon />}{t.checkpoint_value != null && <CheckpointIcon since={t.checkpoint_since} />}
                     </span>
@@ -145,7 +146,7 @@ export default function TransactionTable({
               />
             </Td>
             <Td>{t.account_name}</Td>
-            <Td className={`text-right ${t.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+            <Td className={`text-right whitespace-nowrap ${t.amount >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
               {formatMoney(t.amount, t.currency)}
             </Td>
             {showMyColumns && (() => {
@@ -153,10 +154,10 @@ export default function TransactionTable({
               const balance = balanceFor(t, selectedUserId!, allAccounts)
               return (
                 <>
-                  <Td className={`text-right ${myShare >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                  <Td className={`text-right whitespace-nowrap ${myShare >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                     {formatMoney(myShare, t.currency)}
                   </Td>
-                  <Td className={`text-right ${balance >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                  <Td className={`text-right whitespace-nowrap ${balance >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                     {formatMoney(balance, t.currency)}
                   </Td>
                 </>

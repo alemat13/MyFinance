@@ -234,7 +234,7 @@ export default function CategoryPicker({
       <button
         type="button"
         className={inline
-          ? 'group/cat inline-flex max-w-full items-center whitespace-nowrap gap-1 rounded-md px-1 py-0.5 -mx-1 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer'
+          ? 'group/cat inline-flex max-w-full items-center text-left gap-1 rounded-md px-1 py-0.5 -mx-1 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer'
           : `${triggerClasses} min-w-[160px] w-full`}
         aria-label={inline ? 'Change category' : undefined}
         aria-haspopup="listbox"
