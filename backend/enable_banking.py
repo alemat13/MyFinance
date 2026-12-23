@@ -471,6 +471,13 @@ def import_transactions(
             break
         if row["external_id"] in existing_external_ids:
             continue
+        # The bank is asked for rows booked from date_from on, yet CCF once
+        # handed back a handful from three months earlier (MYF-95). Those are
+        # out of the window the legacy guard below can see, so a row restored
+        # by CSV import would be duplicated: anything booked before the window
+        # is ignored rather than trusted.
+        if (row.get("raw_booking_date") or row["date"]) < date_from:
+            continue
         legacy_key = (row["date"], round(row["amount"], 2))
         if legacy_counts.get(legacy_key):
             legacy_counts[legacy_key] -= 1
