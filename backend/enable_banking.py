@@ -406,11 +406,24 @@ def _legacy_duplicate_counts(
     return counts
 
 
+def _last_success(link: BankAccountLink) -> datetime | None:
+    """When this link last synced successfully. last_synced_at can't say: it
+    is stamped on failure too. It stands in only for a link restored from an
+    archive older than last_success_at, whose last run was a success."""
+    if link.last_success_at is None and link.last_sync_status == "success":
+        return link.last_synced_at
+    return link.last_success_at
+
+
 def sync_window(link: BankAccountLink, today: date | None = None) -> tuple[date, date]:
-    """The date range one run of this link should ask the bank for."""
+    """The date range one run of this link should ask the bank for: from the
+    last successful sync, however many failed since (an expired consent fails
+    for days), less the overlap. Restarting from sync_from_date instead would
+    re-read months of rows, some of which carry no external_id to match."""
     today = today or datetime.now(UTC).date()
-    if link.last_synced_at is not None and link.last_sync_status == "success":
-        start = link.last_synced_at.date() - timedelta(days=SYNC_OVERLAP_DAYS)
+    last_success = _last_success(link)
+    if last_success is not None:
+        start = last_success.date() - timedelta(days=SYNC_OVERLAP_DAYS)
     elif link.sync_from_date is not None:
         start = link.sync_from_date
     else:
@@ -538,6 +551,7 @@ def sync_link(db: Session, link: BankAccountLink) -> int:
     link every minute would burn the day's quota for nothing.
     """
     started_at = datetime.now(UTC)
+    link.last_success_at = _last_success(link)
     link.last_synced_at = started_at
     db.commit()
     try:
@@ -548,6 +562,7 @@ def sync_link(db: Session, link: BankAccountLink) -> int:
         created = import_transactions(db, link, normalize_transactions(booked), date_from, date_to)
         if pending is not None:
             reload_pending_quietly(db, link, pending)
+        link.last_success_at = started_at
         link.last_sync_status = "success"
         link.last_sync_error = None
         link.last_imported_count = created
@@ -636,6 +651,22 @@ def create_connection(
     return connection, result["url"]
 
 
+def reconnect(db: Session, connection: BankConnection, language: str = "fr") -> str:
+    """Starts renewing this connection's consent and returns the consent URL.
+    The row keeps its session, status and links meanwhile, so walking away
+    from the bank's screen costs nothing; the callback finds it by its new
+    `state` and complete_connection() re-points the links."""
+    state = uuid.uuid4().hex
+    result = start_authorization(
+        connection.aspsp_name, connection.aspsp_country, state, redirect_url(), language
+    )
+    connection.state = state
+    connection.authorization_id = result.get("authorization_id")
+    connection.last_error = None
+    db.commit()
+    return result["url"]
+
+
 def _parse_valid_until(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -679,16 +710,128 @@ def _describe_empty_session(session: dict) -> str:
         f"accounts_data: {len(session.get('accounts_data') or [])}, "
         f"session status: {session.get('status') or 'unknown'}). "
         "A restricted-mode Enable Banking application only ever sees accounts "
-        "linked to it in its Control Panel, so check this bank has one there, "
-        "then refresh the accounts or reconnect the bank."
+        "linked to it in its Control Panel, under their current IBAN, so check "
+        "this bank's are there, then press Reconnect."
     )
+
+
+def _with_details(account: dict) -> dict:
+    """A session that names only uids carries no IBAN, holder name or
+    currency; those take their own call. A bank that refuses it still leaves
+    a mappable account rather than nothing at all."""
+    if account.get("account_id") or account.get("name"):
+        return account
+    try:
+        return {**fetch_account_details(account["uid"]), "uid": account["uid"]}
+    except EnableBankingError:
+        return account
+
+
+def _account_iban(account: dict) -> str | None:
+    return (account.get("account_id") or {}).get("iban")
+
+
+def _account_number(iban: str | None) -> str | None:
+    """The bank code and account number inside a French IBAN, without the
+    branch code and key, which a bank can change for an existing account."""
+    compact = (iban or "").replace(" ", "").upper()
+    return (
+        compact[4:9] + compact[14:25] if compact.startswith("FR") and len(compact) == 27 else None
+    )
+
+
+def _same_currency(a: str | None, b: str | None) -> bool:
+    # "XXX" is ISO 4217 for "no currency", which BoursoBank answers.
+    unknown = (None, "", "XXX")
+    return a in unknown or b in unknown or a == b
+
+
+def _match_links(links: list[BankAccountLink], accounts: list[dict]) -> dict[str, BankAccountLink]:
+    """Which existing link each of a session's accounts belongs to, by uid.
+    One link answers for one account at most: a multi-currency account hands
+    back several accounts under one IBAN."""
+    by_uid = {link.remote_account_uid: link for link in links}
+    matched = {a["uid"]: by_uid[a["uid"]] for a in accounts if a["uid"] in by_uid}
+    free = [link for link in links if link not in matched.values()]
+    for account in accounts:
+        uid = account["uid"]
+        current = matched.get(uid)
+        # A link recorded while the bank refused the account's details is a
+        # placeholder: once its IBAN is known, the older link takes over.
+        if current is not None and (current.iban or current.account_id is not None):
+            continue
+        iban = _account_iban(account)
+        name = account.get("name") or account.get("product")
+        if iban:
+            candidates = [
+                link
+                for link in free
+                if link.iban == iban and _same_currency(link.currency, account.get("currency"))
+            ]
+            # An exact currency first, then the link that feeds an account.
+            candidates.sort(
+                key=lambda link: (link.currency != account.get("currency"), link.account_id is None)
+            )
+        else:
+            # Cards have no IBAN. Their name only counts when it is unique.
+            candidates = [
+                link for link in free if name and not link.iban and link.remote_name == name
+            ]
+            if len(candidates) > 1:
+                candidates = []
+        if candidates:
+            matched[uid] = candidates[0]
+            free.remove(candidates[0])
+
+    # CCF moved an account to another branch code in December 2026: new IBAN,
+    # same account number.
+    # Only once every exact match is made, and only between a single account
+    # and a single link: a wrong guess would feed the wrong account.
+    def unplaced(account: dict) -> bool:
+        link = matched.get(account["uid"])
+        return link is None or not (link.iban or link.account_id is not None)
+
+    left = [account for account in accounts if unplaced(account)]
+    for account in left:
+        number = _account_number(_account_iban(account))
+        if number is None:
+            continue
+        rivals = [a for a in left if _account_number(_account_iban(a)) == number]
+        candidates = [link for link in free if _account_number(link.iban) == number]
+        if (
+            len(rivals) == len(candidates) == 1
+            and candidates[0].remote_account_uid not in {a["uid"] for a in accounts}
+            and _same_currency(candidates[0].currency, account.get("currency"))
+        ):
+            matched[account["uid"]] = candidates[0]
+            free.remove(candidates[0])
+    return matched
+
+
+def _link_label(link: BankAccountLink) -> str:
+    return link.account.name if link.account is not None else (link.remote_name or "Account")
 
 
 def _record_session_accounts(db: Session, connection: BankConnection, session: dict) -> int:
     """Records the accounts a session covers. Re-consenting to a bank hands
     back new remote uids for the same real accounts, so an existing link is
-    re-pointed by IBAN where possible — that's what keeps the account mapping
-    and sync history across a renewal."""
+    re-pointed (see _match_links) — that's what keeps the account mapping,
+    pending rows and sync history across a renewal."""
+    renewed = bool(connection.session_id) and connection.session_id != session.get("session_id")
+    accounts = [_with_details(account) for account in _session_accounts(session)]
+    links = list(connection.account_links)
+    matched = _match_links(links, accounts)
+    kept = list(matched.values())
+    feeding = [link for link in links if link.account_id is not None]
+    lost = [link for link in feeding if link not in kept]
+    if renewed and accounts and feeding and len(lost) == len(feeding):
+        # Raised before anything is changed: the previous consent stays.
+        raise EnableBankingError(
+            "The bank returned none of the accounts linked here "
+            f"({', '.join(_link_label(link) for link in lost)}). "
+            "Reconnect with the same bank login as before, and select the same accounts."
+        )
+
     connection.session_id = session.get("session_id") or connection.session_id
     valid_until = _parse_valid_until((session.get("access") or {}).get("valid_until"))
     if valid_until:
@@ -696,37 +839,60 @@ def _record_session_accounts(db: Session, connection: BankConnection, session: d
     connection.status = "linked"
     connection.last_error = None
 
-    existing_by_iban = {link.iban: link for link in connection.account_links if link.iban}
-    existing_by_uid = {link.remote_account_uid: link for link in connection.account_links}
-    accounts = _session_accounts(session)
     for account in accounts:
         uid = account["uid"]
-        if not account.get("account_id") and not account.get("name"):
-            # A session that names only uids carries no IBAN, holder name or
-            # currency; those take their own call. A bank that refuses it
-            # still leaves a mappable account rather than nothing at all.
-            try:
-                account = {**fetch_account_details(uid), "uid": uid}
-            except EnableBankingError:
-                pass
-        iban = (account.get("account_id") or {}).get("iban")
-        link = existing_by_uid.get(uid) or (existing_by_iban.get(iban) if iban else None)
+        link = matched.get(uid)
         if link is None:
-            link = BankAccountLink(connection_id=connection.id, remote_account_uid=uid)
-            db.add(link)
+            link = BankAccountLink(remote_account_uid=uid)
+            connection.account_links.append(link)
         link.remote_account_uid = uid
-        link.iban = iban or link.iban
+        link.iban = _account_iban(account) or link.iban
         link.remote_name = account.get("name") or account.get("product") or link.remote_name
         link.currency = account.get("currency") or link.currency
+
+    uids = {account["uid"] for account in accounts}
+    for link in links:
+        # Feeds nothing and is out of date: a placeholder another link took
+        # over, or an account the renewed consent no longer covers.
+        superseded = link.remote_account_uid in uids or renewed
+        if accounts and link not in kept and link.account_id is None and superseded:
+            connection.account_links.remove(link)
+
     if not accounts:
         connection.last_error = _describe_empty_session(session)
+    elif lost:
+        connection.last_error = (
+            f"The access granted doesn't cover {', '.join(_link_label(link) for link in lost)}. "
+            "Reconnect and select that account at the bank to keep it syncing."
+        )
     db.commit()
     return len(accounts)
 
 
-def complete_connection(db: Session, connection: BankConnection, code: str) -> None:
-    """Turns the callback's code into a session and records its accounts."""
-    _record_session_accounts(db, connection, create_session(code))
+def _delete_session_quietly(session_id: str) -> None:
+    try:
+        delete_session(session_id)
+    except EnableBankingError:
+        # Usually expired or already revoked, which is what was wanted.
+        pass
+
+
+def complete_connection(db: Session, connection: BankConnection, code: str) -> int:
+    """Turns the callback's code into a session, records its accounts and
+    returns how many it names. On a renewal, whichever of the two sessions
+    isn't kept is then revoked."""
+    previous_id = connection.session_id
+    session = create_session(code)
+    session_id = session.get("session_id")
+    try:
+        count = _record_session_accounts(db, connection, session)
+    except EnableBankingError:
+        if session_id and session_id != previous_id:
+            _delete_session_quietly(session_id)
+        raise
+    if count and previous_id and session_id and session_id != previous_id:
+        _delete_session_quietly(previous_id)
+    return count
 
 
 def refresh_connection_accounts(db: Session, connection: BankConnection) -> int:
@@ -743,12 +909,9 @@ def disconnect(db: Session, connection: BankConnection) -> None:
     links. Already-imported transactions are left alone — they're ordinary
     MyFinance rows."""
     if connection.session_id:
-        try:
-            delete_session(connection.session_id)
-        except EnableBankingError:
-            # An expired or already-revoked session still has to disappear
-            # from our side, or the UI would be stuck showing a dead bank.
-            pass
+        # An expired or already-revoked session still has to disappear from
+        # our side, or the UI would be stuck showing a dead bank.
+        _delete_session_quietly(connection.session_id)
     db.delete(connection)
     db.commit()
 

@@ -12,6 +12,7 @@ const {
   mockUpdateBankAccountLink,
   mockSyncBankAccountLink,
   mockRefreshBankConnection,
+  mockReconnectBankConnection,
   mockResyncBankAccountLink,
 } = vi.hoisted(() => ({
   mockFetchBankConnections: vi.fn(),
@@ -22,6 +23,7 @@ const {
   mockUpdateBankAccountLink: vi.fn(),
   mockSyncBankAccountLink: vi.fn(),
   mockRefreshBankConnection: vi.fn(),
+  mockReconnectBankConnection: vi.fn(),
   mockResyncBankAccountLink: vi.fn(),
 }))
 
@@ -33,6 +35,7 @@ vi.mock('../../api/client', () => ({
   deleteBankConnection: mockDeleteBankConnection,
   updateBankAccountLink: mockUpdateBankAccountLink,
   syncBankAccountLink: mockSyncBankAccountLink,
+  reconnectBankConnection: mockReconnectBankConnection,
   refreshBankConnection: mockRefreshBankConnection,
   resyncBankAccountLink: mockResyncBankAccountLink,
 }))
@@ -74,7 +77,7 @@ function connection(overrides = {}) {
     aspsp_name: 'BoursoBank',
     aspsp_country: 'FR',
     status: 'linked' as const,
-    access_valid_until: '2026-12-18T00:00:00Z',
+    access_valid_until: new Date(Date.now() + 60 * 86_400_000).toISOString(),
     created_at: '2026-09-19T09:00:00Z',
     last_error: null,
     accounts: [unlinkedLink],
@@ -137,7 +140,7 @@ test('warns when the consent is about to expire', async () => {
 
   renderWithProviders(<BankSyncPage onBack={() => {}} />)
 
-  expect(await screen.findByText(/reconnect this bank to keep syncing/)).toBeInTheDocument()
+  expect(await screen.findByText(/Press Reconnect to keep syncing/)).toBeInTheDocument()
 })
 
 test('offers only open accounts to map a bank account to', async () => {
@@ -282,4 +285,51 @@ test('in admin mode, re-syncs a mapped account over the chosen period', async ()
 
   await waitFor(() => expect(mockResyncBankAccountLink).toHaveBeenCalledWith(10, '2026-09-01', '2026-09-16'))
   expect(await screen.findByText('68 transaction(s) imported for that period')).toBeInTheDocument()
+})
+
+test('says so when the consent has expired', async () => {
+  mockFetchBankConnections.mockResolvedValue([connection({ access_valid_until: '2020-01-01T00:00:00Z' })])
+
+  renderWithProviders(<BankSyncPage onBack={() => {}} />)
+
+  expect(await screen.findByText(/Access expired on .*Press Reconnect to resume syncing/)).toBeInTheDocument()
+})
+
+test('Reconnect renews that connection rather than creating another', async () => {
+  mockFetchBankConnections.mockResolvedValue([connection()])
+  mockReconnectBankConnection.mockRejectedValue(new Error('bank is down'))
+
+  renderWithProviders(<BankSyncPage onBack={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Reconnect' }))
+
+  expect(await screen.findByText('bank is down')).toBeInTheDocument()
+  expect(mockReconnectBankConnection).toHaveBeenCalledWith(1)
+  expect(mockCreateBankConnection).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
+})
+
+test('coming back from a renewal syncs only the accounts of that bank that feed one here', async () => {
+  window.history.pushState(null, '', '/?view=bank-sync&bank=reconnected&connection=1')
+  mockFetchBankConnections.mockResolvedValue([
+    connection({ accounts: [linkedLink, { ...unlinkedLink, id: 11 }, { ...linkedLink, id: 12, sync_enabled: false }] }),
+    connection({ id: 2, aspsp_name: 'CCF', accounts: [{ ...linkedLink, id: 20 }] }),
+  ])
+  mockSyncBankAccountLink.mockResolvedValue({ ran: true, synced_links: 1, created_count: 4, status: 'success', error: null })
+
+  renderWithProviders(<BankSyncPage onBack={() => {}} />)
+
+  expect(await screen.findByText('4 transaction(s) imported')).toBeInTheDocument()
+  expect(mockSyncBankAccountLink.mock.calls).toEqual([[10]])
+  expect(window.location.search).toBe('?view=bank-sync')
+})
+
+test('picking a bank that is already connected points to Reconnect', async () => {
+  mockFetchBankConnections.mockResolvedValue([connection()])
+
+  renderWithProviders(<BankSyncPage onBack={() => {}} />)
+  await screen.findByRole('option', { name: 'CCF' })
+  fireEvent.change(screen.getByLabelText('Bank'), { target: { value: 'CCF' } })
+  expect(screen.queryByText(/already connected/)).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Bank'), { target: { value: 'BoursoBank' } })
+  expect(screen.getByText(/already connected/)).toBeInTheDocument()
 })
