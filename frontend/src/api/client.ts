@@ -633,6 +633,10 @@ export function createBankConnection(aspspName: string, country = 'FR'): Promise
   })
 }
 
+export function reconnectBankConnection(id: number): Promise<{ connection_id: number; authorization_url: string }> {
+  return request<{ connection_id: number; authorization_url: string }>(`/bank-sync/connections/${id}/reconnect`, { method: 'POST' })
+}
+
 export function refreshBankConnection(id: number): Promise<BankConnection> {
   return request<BankConnection>(`/bank-sync/connections/${id}/refresh`, { method: 'POST' })
 }

@@ -176,6 +176,7 @@ class BankAccountLinkExport(Schema):
     sync_enabled: bool = True
     sync_from_date: _DateType | None = None
     last_synced_at: datetime | None = None
+    last_success_at: datetime | None = None
     last_sync_status: str | None = None
     last_sync_error: str | None = None
     last_imported_count: int = 0

@@ -104,6 +104,20 @@ def create_connection(data: BankConnectionCreate, db: Session = Depends(get_db))
     return BankConnectionCreated(connection_id=connection.id, authorization_url=authorization_url)
 
 
+@router.post("/connections/{connection_id}/reconnect", response_model=BankConnectionCreated)
+def reconnect_connection(connection_id: int, db: Session = Depends(get_db)):
+    """Renews this bank's consent, which lapses after about 90 days, keeping
+    its account links. The browser then goes to the returned URL."""
+    connection = db.get(BankConnection, connection_id)
+    if connection is None:
+        raise HTTPException(404, "Bank connection not found")
+    try:
+        authorization_url = enable_banking.reconnect(db, connection)
+    except enable_banking.EnableBankingError as exc:
+        raise HTTPException(502, str(exc))
+    return BankConnectionCreated(connection_id=connection.id, authorization_url=authorization_url)
+
+
 @router.get("/callback")
 def callback(
     code: str | None = None,
@@ -119,19 +133,35 @@ def callback(
         if state
         else None
     )
+    # A renewal that falls through leaves the previous consent as it was: it
+    # may still be valid, and marking it failed would stop its syncs.
+    renewing = connection is not None and connection.session_id is not None
     if error or not code or connection is None:
         if connection is not None:
-            connection.status = "error"
-            connection.last_error = error or "The bank did not return an authorization code"
+            reason = error or "The bank did not return an authorization code"
+            if renewing:
+                connection.last_error = f"Reconnecting was not completed: {reason}"
+            else:
+                connection.status = "error"
+                connection.last_error = reason
             db.commit()
         return RedirectResponse(f"{frontend_url}/?view=bank-sync&bank=error")
     try:
-        enable_banking.complete_connection(db, connection, code)
+        count = enable_banking.complete_connection(db, connection, code)
     except enable_banking.EnableBankingError as exc:
-        connection.status = "error"
+        if not renewing:
+            connection.status = "error"
         connection.last_error = str(exc)[:2000]
         db.commit()
         return RedirectResponse(f"{frontend_url}/?view=bank-sync&bank=error")
+    if renewing and count == 0:
+        # The links still hold the previous consent's uids: nothing to sync.
+        return RedirectResponse(f"{frontend_url}/?view=bank-sync&bank=no-account")
+    if renewing:
+        # The page then syncs this bank's accounts, to catch up at once.
+        return RedirectResponse(
+            f"{frontend_url}/?view=bank-sync&bank=reconnected&connection={connection.id}"
+        )
     return RedirectResponse(f"{frontend_url}/?view=bank-sync&bank=connected")
 
 

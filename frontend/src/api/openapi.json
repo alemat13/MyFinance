@@ -7408,6 +7408,46 @@
         "summary": "Delete Connection"
       }
     },
+    "/api/bank-sync/connections/{connection_id}/reconnect": {
+      "post": {
+        "description": "Renews this bank's consent, which lapses after about 90 days, keeping\nits account links. The browser then goes to the returned URL.",
+        "operationId": "reconnect_connection_api_bank_sync_connections__connection_id__reconnect_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankConnectionCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reconnect Connection"
+      }
+    },
     "/api/bank-sync/connections/{connection_id}/refresh": {
       "post": {
         "description": "Re-reads an existing consent's accounts. For a bank that granted the\nconsent but named no account at the time — the consent stays valid, so\nthis costs no new trip through the bank's authorization screen.",

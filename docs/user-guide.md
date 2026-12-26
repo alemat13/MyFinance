@@ -996,11 +996,24 @@ starts out **unreconciled** (unless a rule marks it reconciled) — see
 sync, with a further line for the model or a rule if one changed it.
 
 **Consent expiry.** Banks grant access for a limited time, typically 90 days. The screen
-shows the expiry date for each bank and warns you in the last week. To renew it, connect
-the same bank again — your account links and sync history are preserved, and the same is
-true of **Refresh accounts**.
+shows the expiry date for each bank and warns you in the last week. To renew it, press
+**Reconnect** on that bank's card, before or after the expiry, and approve the access at
+your bank with the same login and the same accounts. Your account links, their settings
+and your edits on pending transactions are kept. When you come back, the linked accounts
+sync at once, starting from the last sync that worked, so nothing is missed and older
+transactions aren't read again.
+
+If you give up at the bank, or sign in with a login that sees none of the linked accounts,
+nothing changes and the bank's card says why. If the renewed access leaves out one linked
+account, the card names it: press **Reconnect** again and select it at the bank. If the
+bank renews the access but names no account at all, your links wait: see **When a bank
+shows no account** above, then press **Refresh accounts**.
+
+Don't use **Connect a bank** to renew: it adds a second card for the same bank, meant for
+another person's login, with accounts linked to nothing.
 
 **Disconnecting.** **Disconnect** revokes the access at your bank and stops future syncs.
+The account links and the bank's pending transactions go with it.
 Transactions already imported stay exactly where they are; they're ordinary MyFinance
 transactions.
 

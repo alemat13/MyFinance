@@ -9,6 +9,7 @@ import {
   fetchAccounts,
   fetchBankConnections,
   fetchBankInstitutions,
+  reconnectBankConnection,
   refreshBankConnection,
   resyncBankAccountLink,
   syncBankAccountLink,
@@ -100,6 +101,7 @@ export default function BankSyncPage({ onBack }: Props) {
   const [syncingLinkId, setSyncingLinkId] = useState<number | null>(null)
   const [savingLinkId, setSavingLinkId] = useState<number | null>(null)
   const [refreshingId, setRefreshingId] = useState<number | null>(null)
+  const [reconnectingId, setReconnectingId] = useState<number | null>(null)
   const [disconnecting, setDisconnecting] = useState<BankConnection | null>(null)
   const [adminMode] = useState(isAdminMode)
   const { showToast } = useToast()
@@ -126,12 +128,47 @@ export default function BankSyncPage({ onBack }: Props) {
   useEffect(() => {
     const status = getParam('bank')
     if (!status) return
+    const reconnectedId = Number(getParam('connection'))
+    patchQueryParams({ bank: undefined, connection: undefined })
+    if (status === 'reconnected') { catchUp(reconnectedId); return }
     if (status === 'connected') showToast('Bank connected', 'success')
+    else if (status === 'no-account') showToast('Access renewed, but the bank named no account')
     else showToast('The bank connection was not completed')
-    patchQueryParams({ bank: undefined })
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Back from renewing a bank's access: sync its accounts straight away, so
+  // what was missed while the access was expired comes in with no other step.
+  const catchUp = async (connectionId: number) => {
+    showToast('Bank reconnected, syncing its accounts...', 'success')
+    try {
+      const connection = (await fetchBankConnections()).find(c => c.id === connectionId)
+      const links = (connection?.accounts ?? []).filter(l => l.account_id !== null && l.sync_enabled)
+      let created = 0
+      let failed = 0
+      for (const link of links) {
+        setSyncingLinkId(link.id)
+        const result = await syncBankAccountLink(link.id)
+        created += result.created_count
+        if (result.status === 'failed') failed += 1
+      }
+      if (failed > 0) showToast(`${failed} account(s) could not be synced`)
+      else if (links.length > 0) showToast(`${created} transaction(s) imported`, 'success')
+    } catch (err) {
+      showToast((err as Error).message)
+    } finally {
+      setSyncingLinkId(null)
+      load()
+    }
+  }
+
+  const reconnect = (connection: BankConnection) => {
+    setReconnectingId(connection.id)
+    reconnectBankConnection(connection.id)
+      .then(result => { window.location.href = result.authorization_url })
+      .catch(err => { showToast(err.message); setReconnectingId(null) })
+  }
 
   const connect = () => {
     if (!selectedInstitution) { showToast('Pick a bank first'); return }
@@ -200,7 +237,7 @@ export default function BankSyncPage({ onBack }: Props) {
       <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0 mb-4">
         Connect a bank to pull its transactions in automatically. Imported transactions arrive
         uncategorized with the usual default split, so you categorize them exactly as you would a
-        manual one. A bank's consent expires after about 90 days — reconnect the bank to renew it.
+        manual one. A bank's consent expires after about 90 days: press Reconnect to renew it.
       </p>
 
       <StatusMessage loading={loading} />
@@ -230,6 +267,12 @@ export default function BankSyncPage({ onBack }: Props) {
               </Button>
             </div>
           )}
+          {connections.some(c => c.aspsp_name === selectedInstitution) && (
+            <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-2">
+              This bank is already connected. To renew its access, press Reconnect on its card below. Connect it
+              again only for another login.
+            </p>
+          )}
         </Card>
       )}
 
@@ -239,6 +282,8 @@ export default function BankSyncPage({ onBack }: Props) {
 
       {!loading && connections.map(connection => {
         const daysLeft = consentDaysLeft(connection.access_valid_until)
+        const expired = daysLeft !== null && daysLeft <= 0
+        const renewSoon = daysLeft !== null && daysLeft <= 7
         return (
           <Card key={connection.id} className="p-3 max-w-xl mb-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
@@ -246,6 +291,13 @@ export default function BankSyncPage({ onBack }: Props) {
                 {connection.aspsp_name}
               </h3>
               <div className="flex flex-wrap gap-2">
+                <Button
+                  variant={renewSoon ? 'primary' : 'secondary'}
+                  onClick={() => reconnect(connection)}
+                  disabled={reconnectingId !== null}
+                >
+                  {reconnectingId === connection.id ? 'Redirecting...' : 'Reconnect'}
+                </Button>
                 <Button
                   variant="secondary"
                   onClick={() => refreshAccounts(connection)}
@@ -260,9 +312,9 @@ export default function BankSyncPage({ onBack }: Props) {
             </div>
 
             {connection.access_valid_until && (
-              <p className={`text-[13px] mb-2 ${daysLeft !== null && daysLeft <= 7 ? 'text-negative' : 'text-slate-500 dark:text-slate-400'}`}>
-                Access valid until {formatValidUntil(connection.access_valid_until)}
-                {daysLeft !== null && daysLeft <= 7 && ' — reconnect this bank to keep syncing'}
+              <p className={`text-[13px] mb-2 ${renewSoon ? 'text-negative' : 'text-slate-500 dark:text-slate-400'}`}>
+                {expired ? 'Access expired on' : 'Access valid until'} {formatValidUntil(connection.access_valid_until)}
+                {renewSoon && (expired ? '. Press Reconnect to resume syncing.' : '. Press Reconnect to keep syncing.')}
               </p>
             )}
             {connection.last_error && (
@@ -355,7 +407,7 @@ export default function BankSyncPage({ onBack }: Props) {
       <ConfirmDialog
         isOpen={disconnecting !== null}
         title="Disconnect bank"
-        message="This revokes the consent at the bank and stops future syncs. Transactions already imported are kept."
+        message="This revokes the consent at the bank and stops future syncs. Transactions already imported are kept, but the account links are lost. To renew an expired access, use Reconnect instead."
         confirmLabel="Disconnect"
         onConfirm={runDisconnect}
         onCancel={() => setDisconnecting(null)}

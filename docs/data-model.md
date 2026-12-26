@@ -373,7 +373,7 @@ One consent granted with one bank (ASPSP) through Enable Banking (`backend/enabl
 | `last_error` | Text | Nullable; why the last connection attempt failed |
 
 ### `bank_account_links`
-One account a `bank_connections` consent exposes, and the MyFinance account it feeds. Deliberately not columns on `accounts`: a remote account is listed before anyone decides where it goes, and re-consenting to the same bank yields new remote uids for the same real accounts (matched back by IBAN, which is what preserves the mapping across a renewal).
+One account a `bank_connections` consent exposes, and the MyFinance account it feeds. Deliberately not columns on `accounts`: a remote account is listed before anyone decides where it goes, and re-consenting to the same bank yields new remote uids for the same real accounts (matched back by IBAN and currency, or by name for a card without IBAN, which is what preserves the mapping across a renewal).
 
 | Column | Type | Notes |
 |--------|------|-------|
@@ -386,6 +386,7 @@ One account a `bank_connections` consent exposes, and the MyFinance account it f
 | `sync_enabled` | Boolean | Default: `true` |
 | `sync_from_date` | Date | Nullable. The first sync never reaches back past this; defaults to the day the link is mapped, so connecting a bank doesn't re-import history that already arrived via CSV/migration |
 | `last_synced_at` | DateTime | Nullable; also the "claim" timestamp written before a run starts, so an overlapping scheduler call sees it as no longer due — and written on failure too, since banks cap account calls at 4 a day |
+| `last_success_at` | DateTime | Nullable; start of the last run that succeeded, which the next run resumes from (less 7 days). A failure leaves it alone |
 | `last_sync_status` | String(20) | Nullable; `success` or `failed` |
 | `last_sync_error` | Text | Nullable; set only when `last_sync_status` is `failed` |
 | `last_imported_count` | Integer | Default: 0. How many transactions the last successful run created |

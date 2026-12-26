@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from sqlalchemy.orm import object_session
 
 import bank_transactions
 import enable_banking
@@ -490,6 +491,38 @@ def test_sync_window_never_reaches_before_sync_from_date(linked_connection):
     assert date_from == date(2026, 3, 8)
 
 
+def test_syncs_after_failures_resume_from_the_last_success(
+    db, linked_connection, global_weights, monkeypatch
+):
+    """An expired consent fails for days. Once renewed, the sync resumes from
+    the last success, not from sync_from_date (MYF-98)."""
+    asked: list[date] = []
+    linked_connection.last_synced_at = last_success = datetime.now(UTC).replace(
+        tzinfo=None
+    ) - timedelta(days=10)
+    linked_connection.last_sync_status = "success"
+    db.commit()
+
+    def _expired(uid, date_from, date_to, status="BOOK"):
+        asked.append(date_from)
+        raise enable_banking.EnableBankingError("CLOSED_SESSION")
+
+    monkeypatch.setattr(enable_banking, "fetch_transactions", _expired)
+    enable_banking.sync_link(db, linked_connection)
+    enable_banking.sync_link(db, linked_connection)
+    assert linked_connection.last_sync_status == "failed"
+    assert linked_connection.last_success_at == last_success
+
+    def _works(uid, date_from, date_to, status="BOOK"):
+        asked.append(date_from)
+        return []
+
+    monkeypatch.setattr(enable_banking, "fetch_transactions", _works)
+    enable_banking.sync_link(db, linked_connection)
+    assert set(asked) == {last_success.date() - timedelta(days=enable_banking.SYNC_OVERLAP_DAYS)}
+    assert linked_connection.last_success_at > last_success
+
+
 def test_a_failed_link_still_waits_out_the_interval(linked_connection):
     """Banks cap account calls at 4 a day, so a broken link must not be
     retried on every scheduler tick."""
@@ -679,6 +712,241 @@ def test_reconsenting_repoints_the_existing_link_by_iban(
     assert linked_connection.remote_account_uid == "remote-uid-2"
     # The mapping the user set survives the renewal.
     assert linked_connection.account_id is not None
+
+
+IBAN = "FR7612345678901234567890123"
+
+
+def _reconnect(client, monkeypatch, connection, accounts, session_id="session-2"):
+    """The whole renewal: the button, then the bank's redirect. Returns the
+    callback's response and the ids of the sessions revoked meanwhile."""
+    revoked: list[str] = []
+    monkeypatch.setattr(
+        enable_banking,
+        "start_authorization",
+        lambda *a, **k: {"url": "https://bank.example/consent", "authorization_id": "auth-2"},
+    )
+    monkeypatch.setattr(
+        enable_banking,
+        "create_session",
+        lambda code: {
+            "session_id": session_id,
+            "access": {"valid_until": "2027-03-26T12:00:00Z"},
+            "accounts": accounts,
+        },
+    )
+    monkeypatch.setattr(enable_banking, "delete_session", revoked.append)
+    response = client.post(f"/api/bank-sync/connections/{connection.id}/reconnect")
+    assert response.status_code == 200
+    assert response.json() == {
+        "connection_id": connection.id,
+        "authorization_url": "https://bank.example/consent",
+    }
+    object_session(connection).refresh(connection)
+    callback = client.get(
+        f"/api/bank-sync/callback?code=c&state={connection.state}", follow_redirects=False
+    )
+    return callback, revoked
+
+
+def _account(uid, name="Compte Courant", iban=IBAN, currency="EUR"):
+    account = {"uid": uid, "name": name, "currency": currency}
+    return {**account, "account_id": {"iban": iban}} if iban else account
+
+
+def test_reconnect_keeps_the_links_of_the_same_connection(
+    client, db, linked_connection, monkeypatch
+):
+    connection = linked_connection.connection
+    card = BankAccountLink(
+        connection_id=connection.id, remote_account_uid="card-1", remote_name="Carte Visa"
+    )
+    db.add(card)
+    db.commit()
+    ids = {linked_connection.id, card.id}
+    account_id = linked_connection.account_id
+
+    callback, revoked = _reconnect(
+        client,
+        monkeypatch,
+        connection,
+        [_account("card-2", "Carte Visa", iban=None, currency="XXX"), _account("remote-uid-2")],
+    )
+
+    assert f"bank=reconnected&connection={connection.id}" in callback.headers["location"]
+    assert db.query(BankConnection).count() == 1
+    assert {link.id for link in db.query(BankAccountLink)} == ids
+    db.refresh(linked_connection)
+    db.refresh(card)
+    assert linked_connection.remote_account_uid == "remote-uid-2"
+    assert linked_connection.account_id == account_id
+    assert linked_connection.sync_from_date == date(2026, 1, 1)
+    assert (card.remote_account_uid, card.account_id) == ("card-2", None)
+    db.refresh(connection)
+    assert (connection.session_id, connection.last_error) == ("session-2", None)
+    assert connection.access_valid_until == datetime(2027, 3, 26, 12)
+    assert revoked == ["session-1"]
+
+
+def test_reconnect_keeps_currencies_sharing_an_iban_apart(
+    client, db, linked_connection, monkeypatch
+):
+    """A multi-currency account (Revolut) hands back one IBAN several times."""
+    connection = linked_connection.connection
+    pounds = BankAccountLink(
+        connection_id=connection.id, remote_account_uid="gbp-1", iban=IBAN, currency="GBP"
+    )
+    db.add(pounds)
+    db.commit()
+
+    _reconnect(
+        client,
+        monkeypatch,
+        connection,
+        [_account("gbp-2", currency="GBP"), _account("eur-2"), _account("usd-2", currency="USD")],
+    )
+
+    db.refresh(linked_connection)
+    db.refresh(pounds)
+    assert linked_connection.remote_account_uid == "eur-2"
+    assert pounds.remote_account_uid == "gbp-2"
+    assert db.query(BankAccountLink).count() == 3
+
+
+def test_reconnect_with_another_login_keeps_the_previous_consent(
+    client, db, linked_connection, monkeypatch
+):
+    connection = linked_connection.connection
+    callback, revoked = _reconnect(
+        client, monkeypatch, connection, [_account("other", iban="FR7600000000")]
+    )
+
+    assert "bank=error" in callback.headers["location"]
+    db.refresh(connection)
+    assert (connection.status, connection.session_id) == ("linked", "session-1")
+    assert "none of the accounts linked here" in connection.last_error
+    assert db.query(BankAccountLink).one().remote_account_uid == "remote-uid-1"
+    assert revoked == ["session-2"]
+
+
+def test_reconnect_says_which_linked_account_is_missing(client, db, linked_connection, monkeypatch):
+    connection = linked_connection.connection
+    savings = Account(name="Second compte", type="Checking", currency="EUR")
+    db.add(savings)
+    db.flush()
+    db.add_all(
+        [
+            BankAccountLink(
+                connection_id=connection.id,
+                remote_account_uid="second",
+                iban="FR7699",
+                account_id=savings.id,
+            ),
+            BankAccountLink(
+                connection_id=connection.id, remote_account_uid="unused", iban="FR7698"
+            ),
+        ]
+    )
+    db.commit()
+
+    _reconnect(client, monkeypatch, connection, [_account("remote-uid-2")])
+
+    db.refresh(connection)
+    assert "Second compte" in connection.last_error
+    # The mapped link waits for the next attempt; the unused one just goes.
+    assert {link.remote_account_uid for link in db.query(BankAccountLink)} == {
+        "remote-uid-2",
+        "second",
+    }
+
+
+def test_cancelling_a_reconnect_leaves_the_bank_syncing(client, db, linked_connection, monkeypatch):
+    connection = linked_connection.connection
+    monkeypatch.setattr(
+        enable_banking, "start_authorization", lambda *a, **k: {"url": "https://bank.example"}
+    )
+    client.post(f"/api/bank-sync/connections/{connection.id}/reconnect")
+    db.refresh(connection)
+    # Walking away from the bank's screen at this point changes nothing.
+    assert (connection.status, connection.session_id) == ("linked", "session-1")
+
+    client.get(
+        f"/api/bank-sync/callback?state={connection.state}&error=access_denied",
+        follow_redirects=False,
+    )
+    db.refresh(connection)
+    assert (connection.status, connection.session_id) == ("linked", "session-1")
+    assert "access_denied" in connection.last_error
+    assert enable_banking.is_sync_due(linked_connection) is True
+
+
+def test_reconnect_failures(client, db, linked_connection, monkeypatch):
+    assert client.post("/api/bank-sync/connections/999/reconnect").status_code == 404
+
+    def _boom(*args, **kwargs):
+        raise enable_banking.EnableBankingError("down")
+
+    monkeypatch.setattr(enable_banking, "start_authorization", _boom)
+    connection = linked_connection.connection
+    assert client.post(f"/api/bank-sync/connections/{connection.id}/reconnect").status_code == 502
+    db.refresh(connection)
+    assert connection.state == "state-1"
+
+
+def test_reconnect_that_names_no_account_is_repaired_by_a_refresh(
+    client, db, linked_connection, monkeypatch
+):
+    """Seen on CCF (2026-12-26): the renewed consent came back authorized but
+    empty. The links wait, and a later refresh re-points them."""
+    connection = linked_connection.connection
+    account_id = linked_connection.account_id
+
+    callback, revoked = _reconnect(client, monkeypatch, connection, [])
+
+    assert "bank=no-account" in callback.headers["location"]
+    assert revoked == []
+    db.refresh(connection)
+    assert connection.session_id == "session-2"
+    assert "named no account" in connection.last_error
+    db.refresh(linked_connection)
+    assert linked_connection.account_id == account_id
+
+    monkeypatch.setattr(
+        enable_banking,
+        "fetch_session",
+        lambda session_id: {"session_id": session_id, "accounts": [_account("remote-uid-2")]},
+    )
+    client.post(f"/api/bank-sync/connections/{connection.id}/refresh")
+
+    link = db.query(BankAccountLink).one()
+    db.refresh(link)
+    db.refresh(connection)
+    assert (link.remote_account_uid, link.account_id) == ("remote-uid-2", account_id)
+    assert connection.last_error is None
+
+
+def test_refresh_repairs_a_reconnect_whose_account_details_failed(
+    client, db, linked_connection, monkeypatch
+):
+    """The bank named only a uid and refused its details, so the account
+    landed as a nameless placeholder: once they can be read, the mapped link
+    takes the uid over."""
+    connection = linked_connection.connection
+    db.add(BankAccountLink(connection_id=connection.id, remote_account_uid="remote-uid-2"))
+    db.commit()
+    monkeypatch.setattr(
+        enable_banking,
+        "fetch_session",
+        lambda session_id: {"session_id": session_id, "accounts": ["remote-uid-2"]},
+    )
+    monkeypatch.setattr(enable_banking, "fetch_account_details", _account)
+
+    response = client.post(f"/api/bank-sync/connections/{connection.id}/refresh")
+
+    assert response.status_code == 200
+    link = db.query(BankAccountLink).one()
+    db.refresh(link)
+    assert (link.id, link.remote_account_uid) == (linked_connection.id, "remote-uid-2")
 
 
 def test_callback_reads_accounts_given_as_bare_uids(client, db, monkeypatch):
