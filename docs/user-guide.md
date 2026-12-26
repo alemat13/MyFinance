@@ -958,8 +958,9 @@ login screen.
 If it still comes back empty, the usual cause isn't the bank at all. An Enable Banking
 application running in restricted mode only ever sees the accounts explicitly linked to
 it in Enable Banking's own Control Panel — every other account is filtered out and the
-list arrives empty. Link an account for this bank there, then refresh again, or
-disconnect the bank here and connect it afresh.
+list arrives empty. The same happens when the bank changes an account's IBAN: the Control
+Panel still knows the old one. Link the account there, under its current IBAN, then press
+**Reconnect** here: the access already given stays empty, so refreshing isn't enough.
 
 **Linking an account.** A connected bank account does nothing until you tell it which
 MyFinance account it feeds, using the **Feeds MyFinance account** dropdown. Only one bank
@@ -996,11 +997,24 @@ starts out **unreconciled** (unless a rule marks it reconciled) — see
 sync, with a further line for the model or a rule if one changed it.
 
 **Consent expiry.** Banks grant access for a limited time, typically 90 days. The screen
-shows the expiry date for each bank and warns you in the last week. To renew it, connect
-the same bank again — your account links and sync history are preserved, and the same is
-true of **Refresh accounts**.
+shows the expiry date for each bank and warns you in the last week. To renew it, press
+**Reconnect** on that bank's card, before or after the expiry, and approve the access at
+your bank with the same login and the same accounts. Your account links, their settings
+and your edits on pending transactions are kept. When you come back, the linked accounts
+sync at once, starting from the last sync that worked, so nothing is missed and older
+transactions aren't read again.
+
+If you give up at the bank, or sign in with a login that sees none of the linked accounts,
+nothing changes and the bank's card says why. If the renewed access leaves out one linked
+account, the card names it: press **Reconnect** again and select it at the bank. If the
+bank renews the access but names no account at all, your links wait: see **When a bank
+shows no account** above, then press **Reconnect** again.
+
+Don't use **Connect a bank** to renew: it adds a second card for the same bank, meant for
+another person's login, with accounts linked to nothing.
 
 **Disconnecting.** **Disconnect** revokes the access at your bank and stops future syncs.
+The account links and the bank's pending transactions go with it.
 Transactions already imported stay exactly where they are; they're ordinary MyFinance
 transactions.
 

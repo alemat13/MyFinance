@@ -485,6 +485,9 @@ class BankAccountLink(Base):
     # history that already came in through the CSV/migration path.
     sync_from_date = Column(Date, nullable=True)
     last_synced_at = Column(DateTime, nullable=True)
+    # Start of the last run that succeeded. last_synced_at moves on failure
+    # too, so only this says where the next run must resume from.
+    last_success_at = Column(DateTime, nullable=True)
     last_sync_status = Column(String(20), nullable=True)  # 'success' | 'failed'
     last_sync_error = Column(Text, nullable=True)
     last_imported_count = Column(Integer, nullable=False, default=0)
