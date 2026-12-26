@@ -813,6 +813,62 @@ def test_reconnect_keeps_currencies_sharing_an_iban_apart(
     assert db.query(BankAccountLink).count() == 3
 
 
+def test_reconnect_follows_an_account_whose_iban_changed(
+    client, db, linked_connection, monkeypatch
+):
+    """A bank that changes its branch code gives the same account a
+    new IBAN (CCF, December 2026)."""
+    connection = linked_connection.connection
+    unused = BankAccountLink(
+        connection_id=connection.id,
+        remote_account_uid="unused-1",
+        iban="FR7612345678900000000000123",
+        currency="EUR",
+    )
+    db.add(unused)
+    db.commit()
+    account_id = linked_connection.account_id
+    new_iban = f"{IBAN[:9]}99999{IBAN[14:25]}55"
+
+    _reconnect(
+        client,
+        monkeypatch,
+        connection,
+        [
+            _account("unused-2", iban="FR7612345999990000000000155"),
+            _account("remote-uid-2", iban=new_iban),
+        ],
+    )
+
+    db.refresh(linked_connection)
+    db.refresh(unused)
+    db.refresh(connection)
+    assert linked_connection.remote_account_uid == "remote-uid-2"
+    assert (linked_connection.iban, linked_connection.account_id) == (new_iban, account_id)
+    assert unused.remote_account_uid == "unused-2"
+    assert connection.last_error is None
+    assert db.query(BankAccountLink).count() == 2
+
+
+def test_an_ambiguous_account_number_is_not_guessed(client, db, linked_connection, monkeypatch):
+    connection = linked_connection.connection
+    number = IBAN[14:25]
+
+    _, revoked = _reconnect(
+        client,
+        monkeypatch,
+        connection,
+        [
+            _account("a", iban=f"FR761234511111{number}55"),
+            _account("b", iban=f"FR761234522222{number}55"),
+        ],
+    )
+
+    db.refresh(linked_connection)
+    assert linked_connection.remote_account_uid == "remote-uid-1"
+    assert revoked == ["session-2"]
+
+
 def test_reconnect_with_another_login_keeps_the_previous_consent(
     client, db, linked_connection, monkeypatch
 ):

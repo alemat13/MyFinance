@@ -373,7 +373,7 @@ One consent granted with one bank (ASPSP) through Enable Banking (`backend/enabl
 | `last_error` | Text | Nullable; why the last connection attempt failed |
 
 ### `bank_account_links`
-One account a `bank_connections` consent exposes, and the MyFinance account it feeds. Deliberately not columns on `accounts`: a remote account is listed before anyone decides where it goes, and re-consenting to the same bank yields new remote uids for the same real accounts (matched back by IBAN and currency, or by name for a card without IBAN, which is what preserves the mapping across a renewal).
+One account a `bank_connections` consent exposes, and the MyFinance account it feeds. Deliberately not columns on `accounts`: a remote account is listed before anyone decides where it goes, and re-consenting to the same bank yields new remote uids for the same real accounts (matched back by IBAN and currency, by account number when the bank changed the IBAN, or by name for a card without IBAN, which is what preserves the mapping across a renewal).
 
 | Column | Type | Notes |
 |--------|------|-------|

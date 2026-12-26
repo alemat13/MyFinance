@@ -731,6 +731,15 @@ def _account_iban(account: dict) -> str | None:
     return (account.get("account_id") or {}).get("iban")
 
 
+def _account_number(iban: str | None) -> str | None:
+    """The bank code and account number inside a French IBAN, without the
+    branch code and key, which a bank can change for an existing account."""
+    compact = (iban or "").replace(" ", "").upper()
+    return (
+        compact[4:9] + compact[14:25] if compact.startswith("FR") and len(compact) == 27 else None
+    )
+
+
 def _same_currency(a: str | None, b: str | None) -> bool:
     # "XXX" is ISO 4217 for "no currency", which BoursoBank answers.
     unknown = (None, "", "XXX")
@@ -772,6 +781,29 @@ def _match_links(links: list[BankAccountLink], accounts: list[dict]) -> dict[str
                 candidates = []
         if candidates:
             matched[uid] = candidates[0]
+            free.remove(candidates[0])
+
+    # CCF moved an account to another branch code in December 2026: new IBAN,
+    # same account number.
+    # Only once every exact match is made, and only between a single account
+    # and a single link: a wrong guess would feed the wrong account.
+    def unplaced(account: dict) -> bool:
+        link = matched.get(account["uid"])
+        return link is None or not (link.iban or link.account_id is not None)
+
+    left = [account for account in accounts if unplaced(account)]
+    for account in left:
+        number = _account_number(_account_iban(account))
+        if number is None:
+            continue
+        rivals = [a for a in left if _account_number(_account_iban(a)) == number]
+        candidates = [link for link in free if _account_number(link.iban) == number]
+        if (
+            len(rivals) == len(candidates) == 1
+            and candidates[0].remote_account_uid not in {a["uid"] for a in accounts}
+            and _same_currency(candidates[0].currency, account.get("currency"))
+        ):
+            matched[account["uid"]] = candidates[0]
             free.remove(candidates[0])
     return matched
 
