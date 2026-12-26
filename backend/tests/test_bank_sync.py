@@ -953,7 +953,7 @@ def test_reconnect_that_names_no_account_is_repaired_by_a_refresh(
     client, db, linked_connection, monkeypatch
 ):
     """Seen on CCF (2026-12-26): the renewed consent came back authorized but
-    empty. The links wait, and a later refresh re-points them."""
+    empty. The links wait for whatever names the accounts again."""
     connection = linked_connection.connection
     account_id = linked_connection.account_id
 
@@ -979,6 +979,23 @@ def test_reconnect_that_names_no_account_is_repaired_by_a_refresh(
     db.refresh(connection)
     assert (link.remote_account_uid, link.account_id) == ("remote-uid-2", account_id)
     assert connection.last_error is None
+
+
+def test_reconnecting_again_after_an_empty_renewal(client, db, linked_connection, monkeypatch):
+    connection = linked_connection.connection
+    account_id = linked_connection.account_id
+    _reconnect(client, monkeypatch, connection, [])
+
+    _, revoked = _reconnect(
+        client, monkeypatch, connection, [_account("remote-uid-3")], session_id="session-3"
+    )
+
+    link = db.query(BankAccountLink).one()
+    db.refresh(link)
+    db.refresh(connection)
+    assert (link.remote_account_uid, link.account_id) == ("remote-uid-3", account_id)
+    assert (connection.session_id, connection.last_error) == ("session-3", None)
+    assert revoked == ["session-2"]
 
 
 def test_refresh_repairs_a_reconnect_whose_account_details_failed(

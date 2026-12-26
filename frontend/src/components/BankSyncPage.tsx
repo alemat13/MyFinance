@@ -324,8 +324,7 @@ export default function BankSyncPage({ onBack }: Props) {
             {connection.accounts.length === 0 && (
               <p className="text-[13px] text-slate-400">
                 This consent named no account. Check your Enable Banking application has an
-                account linked for this bank, then press "Refresh accounts" — the consent
-                itself is still valid, so that doesn't send you back to the bank.
+                account linked for this bank, under its current IBAN, then press "Reconnect".
               </p>
             )}
 

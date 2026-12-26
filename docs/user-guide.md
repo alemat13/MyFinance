@@ -958,8 +958,9 @@ login screen.
 If it still comes back empty, the usual cause isn't the bank at all. An Enable Banking
 application running in restricted mode only ever sees the accounts explicitly linked to
 it in Enable Banking's own Control Panel — every other account is filtered out and the
-list arrives empty. Link an account for this bank there, then refresh again, or
-disconnect the bank here and connect it afresh.
+list arrives empty. The same happens when the bank changes an account's IBAN: the Control
+Panel still knows the old one. Link the account there, under its current IBAN, then press
+**Reconnect** here: the access already given stays empty, so refreshing isn't enough.
 
 **Linking an account.** A connected bank account does nothing until you tell it which
 MyFinance account it feeds, using the **Feeds MyFinance account** dropdown. Only one bank
@@ -1007,7 +1008,7 @@ If you give up at the bank, or sign in with a login that sees none of the linked
 nothing changes and the bank's card says why. If the renewed access leaves out one linked
 account, the card names it: press **Reconnect** again and select it at the bank. If the
 bank renews the access but names no account at all, your links wait: see **When a bank
-shows no account** above, then press **Refresh accounts**.
+shows no account** above, then press **Reconnect** again.
 
 Don't use **Connect a bank** to renew: it adds a second card for the same bank, meant for
 another person's login, with accounts linked to nothing.

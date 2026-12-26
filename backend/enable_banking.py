@@ -710,8 +710,8 @@ def _describe_empty_session(session: dict) -> str:
         f"accounts_data: {len(session.get('accounts_data') or [])}, "
         f"session status: {session.get('status') or 'unknown'}). "
         "A restricted-mode Enable Banking application only ever sees accounts "
-        "linked to it in its Control Panel, so check this bank has one there, "
-        "then refresh the accounts or reconnect the bank."
+        "linked to it in its Control Panel, under their current IBAN, so check "
+        "this bank's are there, then press Reconnect."
     )
 
 
