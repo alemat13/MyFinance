@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
     TypeDecorator,
     case,
+    false,
     select,
 )
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -491,6 +492,10 @@ class BankAccountLink(Base):
     last_sync_status = Column(String(20), nullable=True)  # 'success' | 'failed'
     last_sync_error = Column(Text, nullable=True)
     last_imported_count = Column(Integer, nullable=False, default=0)
+    # Failed runs since the last success, and when the email about this
+    # streak went out (see bank_sync_alerts.py). A success clears both.
+    consecutive_failures = Column(Integer, nullable=False, default=0, server_default="0")
+    failure_alerted_at = Column(DateTime, nullable=True)
 
     connection = relationship("BankConnection", back_populates="account_links")
     account = relationship("Account")
@@ -669,6 +674,9 @@ class EmailAlert(Base):
     daily = Column(Boolean, nullable=False, default=False)
     weekly = Column(Boolean, nullable=False, default=False)
     monthly = Column(Boolean, nullable=False, default=False)
+    # Email when a bank fails to sync twice in a row (bank_sync_alerts.py).
+    # Every bank of the household, not only the user's own accounts.
+    sync_failures = Column(Boolean, nullable=False, default=False, server_default=false())
     last_daily_sent_at = Column(DateTime, nullable=True)
     last_weekly_sent_at = Column(DateTime, nullable=True)
     last_monthly_sent_at = Column(DateTime, nullable=True)

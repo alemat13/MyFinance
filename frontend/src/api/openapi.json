@@ -2354,6 +2354,10 @@
             "title": "Sending Configured",
             "type": "boolean"
           },
+          "sync_failures": {
+            "title": "Sync Failures",
+            "type": "boolean"
+          },
           "user_id": {
             "title": "User Id",
             "type": "integer"
@@ -2369,6 +2373,7 @@
           "daily",
           "weekly",
           "monthly",
+          "sync_failures",
           "last_daily_sent_at",
           "last_weekly_sent_at",
           "last_monthly_sent_at",
@@ -2420,6 +2425,17 @@
             "default": false,
             "title": "Monthly",
             "type": "boolean"
+          },
+          "sync_failures": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Failures"
           },
           "weekly": {
             "default": false,

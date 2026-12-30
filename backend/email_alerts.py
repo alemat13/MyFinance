@@ -119,7 +119,12 @@ def get_or_create(db: Session, user: User) -> EmailAlert:
         # Not added to the session: reading the settings of a user who never
         # opened the screen must not write anything.
         alert = EmailAlert(
-            user_id=user.id, email=user.email, daily=False, weekly=False, monthly=False
+            user_id=user.id,
+            email=user.email,
+            daily=False,
+            weekly=False,
+            monthly=False,
+            sync_failures=False,
         )
     return alert
 

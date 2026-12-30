@@ -29,16 +29,18 @@ function AlertCard({ user, initial }: { user: User; initial: EmailAlert }) {
   const [enabled, setEnabled] = useState<Record<AlertFrequency, boolean>>({
     daily: initial.daily, weekly: initial.weekly, monthly: initial.monthly,
   })
+  const [syncFailures, setSyncFailures] = useState(initial.sync_failures)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const { showToast } = useToast()
 
   const dirty = email.trim() !== (alert.email ?? '')
     || FREQUENCIES.some(({ key }) => enabled[key] !== alert[key])
+    || syncFailures !== alert.sync_failures
 
   const save = () => {
     setSaving(true)
-    updateEmailAlert(user.id, { email: email.trim() || null, ...enabled })
+    updateEmailAlert(user.id, { email: email.trim() || null, ...enabled, sync_failures: syncFailures })
       .then(saved => {
         setAlert(saved)
         setEmail(saved.email ?? '')
@@ -95,6 +97,24 @@ function AlertCard({ user, initial }: { user: User; initial: EmailAlert }) {
             </span>
           </label>
         ))}
+      </fieldset>
+
+      <fieldset className="mb-3">
+        <legend className="text-[13px] text-slate-500 dark:text-slate-400 mb-1">Bank sync</legend>
+        <label className="flex items-start gap-2 py-1 text-[13px] text-slate-700 dark:text-slate-200 cursor-pointer">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={syncFailures}
+            onChange={e => setSyncFailures(e.target.checked)}
+          />
+          <span>
+            <span className="font-medium">Sync problems</span>
+            <span className="block text-[12px] text-slate-500 dark:text-slate-400">
+              When any connected bank fails to sync twice in a row, whoever owns the account
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <div className="flex flex-wrap gap-2 mb-2">
@@ -155,6 +175,7 @@ export default function EmailAlertsPage({ onBack, selectedUserId }: Props) {
       <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-0 mb-4">
         Get an email listing the transactions that arrived in MyFinance (bank sync, import or typed in)
         on your own accounts. Pick any combination of frequencies; nothing is sent when nothing is new.
+        You can also be told when a bank stops syncing.
         {first?.from_address && <> Emails come from <span className="font-medium">{first.from_address}</span>.</>}
       </p>
 

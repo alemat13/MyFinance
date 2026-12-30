@@ -51,6 +51,7 @@ class EmailAlertOut(Schema):
     daily: bool
     weekly: bool
     monthly: bool
+    sync_failures: bool
     last_daily_sent_at: datetime | None = None
     last_weekly_sent_at: datetime | None = None
     last_monthly_sent_at: datetime | None = None
@@ -68,6 +69,8 @@ class EmailAlertUpdate(Schema):
     daily: bool = False
     weekly: bool = False
     monthly: bool = False
+    # Left out (an app still open on an older version) = unchanged.
+    sync_failures: bool | None = None
 
 
 class EmailAlertTestResult(Schema):
@@ -83,6 +86,7 @@ class EmailAlertExport(Schema):
     daily: bool = False
     weekly: bool = False
     monthly: bool = False
+    sync_failures: bool = False
     last_daily_sent_at: datetime | None = None
     last_weekly_sent_at: datetime | None = None
     last_monthly_sent_at: datetime | None = None
