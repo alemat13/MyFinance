@@ -336,6 +336,7 @@ Each user's email alert on new transactions (`backend/email_alerts.py`, `routers
 | `user_id` | Integer | Primary key, FK → `users.id` |
 | `email` | String(200) | Nullable; where the alerts go. Defaults on screen to the user's own `email`. Required as soon as one frequency is on |
 | `daily` / `weekly` / `monthly` | Boolean | Default: `false`; any combination |
+| `sync_failures` | Boolean | Default: `false` (Alembic `0032`). Email this user when any connected bank fails to sync twice in a row (`backend/bank_sync_alerts.py`), whoever owns the account |
 | `last_daily_sent_at` / `last_weekly_sent_at` / `last_monthly_sent_at` | DateTime | Nullable, naive UTC: the end of the window the last alert of that frequency covered, and the start of the next. Set to the moment a frequency is switched on, so its first email holds only what arrives from then on. Moves on a successful send (or an empty window), never on a failed one, so a failure is retried by the next sync |
 | `last_status` | String(20) | Nullable; `success` or `failed`, of the last run that had something due |
 | `last_error` | Text | Nullable; set when `last_status` is `failed`, naming the frequency |
@@ -390,6 +391,8 @@ One account a `bank_connections` consent exposes, and the MyFinance account it f
 | `last_sync_status` | String(20) | Nullable; `success` or `failed` |
 | `last_sync_error` | Text | Nullable; set only when `last_sync_status` is `failed` |
 | `last_imported_count` | Integer | Default: 0. How many transactions the last successful run created |
+| `consecutive_failures` | Integer | Default: 0 (Alembic `0032`). Failed runs since the last success, scheduled or by hand |
+| `failure_alerted_at` | DateTime | Nullable; when the email about the current streak of failures went out. Cleared, like the count, by a success |
 
 ### `pending_transactions`
 Operations a bank reports as pending (ISO status `PDNG`), reloaded at every sync (MYF-82). In no balance, split, history, aggregate or backup archive; wiped by an overwrite restore and refilled by the next sync.

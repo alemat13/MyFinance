@@ -33,8 +33,9 @@ def get_alert(user_id: int, db: Session = Depends(get_db)):
 def update_alert(user_id: int, data: EmailAlertUpdate, db: Session = Depends(get_db)):
     user = _user(db, user_id)
     email = (data.email or "").strip() or None
-    validate_alert_email(email, data.daily or data.weekly or data.monthly)
     alert = email_alerts.get_or_create(db, user)
+    sync_failures = alert.sync_failures if data.sync_failures is None else data.sync_failures
+    validate_alert_email(email, data.daily or data.weekly or data.monthly or sync_failures)
     db.add(alert)
     now = email_alerts._utcnow()
     for frequency in email_alerts.FREQUENCIES:
@@ -44,6 +45,7 @@ def update_alert(user_id: int, data: EmailAlertUpdate, db: Session = Depends(get
         if turned_on:
             setattr(alert, f"last_{frequency}_sent_at", now)
         setattr(alert, frequency, getattr(data, frequency))
+    alert.sync_failures = sync_failures
     alert.email = email
     db.commit()
     db.refresh(alert)

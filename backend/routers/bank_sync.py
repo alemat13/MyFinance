@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import bank_sync_alerts
 import email_alerts
 import enable_banking
 import pending_transactions
@@ -220,6 +221,7 @@ def sync_link_now(link_id: int, db: Session = Depends(get_db)):
     if link.account_id is None:
         raise HTTPException(422, "Link this bank account to a MyFinance account first")
     created = enable_banking.sync_link(db, link)
+    bank_sync_alerts.run_quietly(db)
     # A sync started by hand sends the daily alert of whoever has something
     # new, whatever the time (see email_alerts.due_frequencies).
     email_alerts.run_quietly(db, manual=True)
@@ -283,6 +285,7 @@ def run_due(
     if not enable_banking.verify_scheduler_secret(x_bank_sync_scheduler_secret):
         raise HTTPException(403, "Invalid scheduler secret")
     synced, created = enable_banking.run_due_syncs(db)
+    bank_sync_alerts.run_quietly(db)
     # Alerts ride this schedule rather than one of their own, so they always
     # go out after the sync that brings the transactions they list.
     email_alerts.run_quietly(db)
