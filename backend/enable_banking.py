@@ -566,12 +566,15 @@ def sync_link(db: Session, link: BankAccountLink) -> int:
         link.last_sync_status = "success"
         link.last_sync_error = None
         link.last_imported_count = created
+        link.consecutive_failures = 0
+        link.failure_alerted_at = None
     except Exception as exc:
         db.rollback()
         link.last_synced_at = started_at
         link.last_sync_status = "failed"
         link.last_sync_error = str(exc)[:2000]
         link.last_imported_count = 0
+        link.consecutive_failures = (link.consecutive_failures or 0) + 1
         created = 0
     db.commit()
     return created

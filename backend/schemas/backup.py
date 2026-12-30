@@ -180,6 +180,8 @@ class BankAccountLinkExport(Schema):
     last_sync_status: str | None = None
     last_sync_error: str | None = None
     last_imported_count: int = 0
+    consecutive_failures: int = 0
+    failure_alerted_at: datetime | None = None
 
 
 class TransactionRuleExport(Schema):

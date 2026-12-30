@@ -28,6 +28,7 @@ const alertFor = (userId: number, overrides = {}) => ({
   daily: false,
   weekly: false,
   monthly: false,
+  sync_failures: false,
   last_daily_sent_at: null,
   last_weekly_sent_at: null,
   last_monthly_sent_at: null,
@@ -68,9 +69,20 @@ test('saves the address and the ticked frequencies', async () => {
   expect(screen.getByRole('button', { name: 'Send a test email' })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(mockUpdateEmailAlert).toHaveBeenCalledWith(1, {
-    email: 'me@olivex.fr', daily: true, weekly: false, monthly: true,
+    email: 'me@olivex.fr', daily: true, weekly: false, monthly: true, sync_failures: false,
   }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled())
+})
+
+test('saves the bank sync problems box', async () => {
+  mockUpdateEmailAlert.mockResolvedValue(alertFor(1, { sync_failures: true }))
+  renderWithProviders(<EmailAlertsPage onBack={() => {}} selectedUserId={1} />)
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Sync problems/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(mockUpdateEmailAlert).toHaveBeenCalledWith(1, {
+    email: 'alex@example.com', daily: false, weekly: false, monthly: false, sync_failures: true,
+  }))
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: /Sync problems/ })).toBeChecked())
 })
 
 test('sends a test email', async () => {

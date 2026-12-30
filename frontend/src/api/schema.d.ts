@@ -2128,6 +2128,8 @@ export interface components {
              * @default false
              */
             sending_configured: boolean;
+            /** Sync Failures */
+            sync_failures: boolean;
             /** User Id */
             user_id: number;
             /** Weekly */
@@ -2154,6 +2156,8 @@ export interface components {
              * @default false
              */
             monthly?: boolean;
+            /** Sync Failures */
+            sync_failures?: boolean | null;
             /**
              * Weekly
              * @default false

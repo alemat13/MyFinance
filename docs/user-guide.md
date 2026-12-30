@@ -975,7 +975,8 @@ bank posted late still gets picked up. Re-reading never creates duplicates: MyFi
 remembers the identifier the bank gave each transaction. Transactions that were already
 in MyFinance before you connected the bank are left alone too, matched on their date and
 amount. The last sync's result — how many transactions came in, or what went wrong — is
-shown under each account.
+shown under each account. To hear about it without opening this screen, tick **Sync
+problems** in [Email alerts](#email-alerts).
 
 **What an imported transaction looks like.** It arrives dated the day the operation was made
 (a transfer sent on a Saturday keeps that Saturday, even though the bank only books it on
@@ -1223,6 +1224,8 @@ On a card:
 - **Weekly**: Sunday evening, right after the 22:00 bank sync, what arrived during the week.
 - **Monthly**: on the last day of the month, right after the 22:00 bank sync, what arrived during the month.
 
+- **Sync problems**: an email when a connected bank fails to sync twice in a row (see below).
+
 Tick any combination and press **Save**. A frequency counts from the moment you switch it
 on: the first email only holds what arrives after that, never your whole history. When
 nothing new arrived, no email is sent. Each email starts with your balance (the same figure as on the Dashboard), then the
@@ -1243,6 +1246,13 @@ days after the bank sync, shows in the next email too, with a **Split changed** 
 someone else's account as long as it still gives you a part, and on your own accounts
 whatever the change. Each of these shows once, in the first email after the change, and
 the top of the email counts them apart ("2 shared with you") with your total share.
+
+**Sync problems** covers every bank connected to MyFinance, whoever owns the account. One
+failure sends nothing, since the next sync often works. At the second failure in a row, you
+get an email naming the bank and the accounts, when each last synced, what the bank
+answered, and what to do (for an expired access, press **Reconnect**), with a button to the
+Bank Sync screen. **Sync now** counts like a scheduled sync. You get one email per problem,
+not one per sync; once a sync works again, a new problem sends a new email.
 
 [Pending transactions](#pending-transactions) the bank reported since the last email show
 too, after the booked transactions of their account, under a greyed **Pending** heading:
