@@ -843,6 +843,8 @@ def test_search_advanced_text_operators(client, db, sample_account, sample_categ
     cases = [
         ("contains", "mazon", True),
         ("contains", "xyz", False),
+        ("not_contains", "xyz", True),
+        ("not_contains", "MAZON", False),
         ("equals", "amazon prime", True),
         ("equals", "amazon", False),
         ("not_equals", "amazon", True),
@@ -870,12 +872,31 @@ WILDCARD_CASES = [
     ("contains", "%", {"100% bio"}),
     ("contains", "_", {"a_b"}),
     ("contains", "a?b", {"a_b"}),
+    ("not_contains", "ama*pr", {"100% bio", "a_b"}),
+    ("not_contains", "%", {"Amazon Prime", "a_b"}),
     ("starts_with", "*bio", {"100% bio"}),
     ("starts_with", "?mazon", {"Amazon Prime"}),
     ("ends_with", "pr*", {"Amazon Prime"}),
     ("ends_with", "_?", {"a_b"}),
     ("ends_with", "?", {"Amazon Prime", "100% bio", "a_b"}),
 ]
+
+
+def test_search_does_not_contain_matches_an_empty_field(
+    client, db, sample_account, sample_category
+):
+    _make_transaction(db, sample_account, sample_category, payee="A", memo=None)
+    _make_transaction(db, sample_account, sample_category, payee="B", memo="Refund June")
+    _make_transaction(db, sample_account, sample_category, payee="C", memo="Trip")
+
+    response = client.post(
+        "/api/transactions/search",
+        json={
+            "conditions": [{"field": "memo", "operator": "not_contains", "value": "refund"}],
+            "unpaginated": True,
+        },
+    )
+    assert {t["payee"] for t in response.json()["items"]} == {"A", "C"}
 
 
 def test_search_wildcards_star_and_question_mark(client, db, sample_account, sample_category):

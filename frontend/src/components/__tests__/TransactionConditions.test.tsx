@@ -185,3 +185,15 @@ test('"+ Add group" adds an ANY group, whose rows and match mode can be edited',
   fireEvent.click(within(group).getByLabelText('Remove condition'))
   expect(onChange.mock.calls[3][0]).toEqual([row])
 })
+
+test('"does not contain" is offered on a text field, in a search and in a rule, with the wildcard hint', () => {
+  const props = {
+    onChange: () => {}, matchMode: 'all' as const, onMatchModeChange: () => {}, accounts: [], categories: [],
+    conditions: [{ field: 'payee', operator: 'not_contains', value: 'uber', value2: '' }] as ConditionRow[],
+  }
+  const { rerender } = render(<TransactionConditions {...props} />)
+  expect(screen.getByDisplayValue('does not contain')).toBeTruthy()
+  expect(screen.getByDisplayValue('uber').getAttribute('title')).toMatch(/matches any characters/)
+  rerender(<TransactionConditions {...props} forRules />)
+  expect(screen.getByDisplayValue('does not contain')).toBeTruthy()
+})

@@ -285,12 +285,12 @@ Two filtering modes are available:
   Reconciled only / Unreconciled only — see [Reconciling transactions](#reconciling-transactions)
   below). **Clear** resets all of these.
 - **Advanced filters**: build arbitrary AND/OR conditions across payee, memo, amount,
-  date, account, or category, each with its own operator (contains, equals, between,
+  date, account, or category, each with its own operator (contains, does not contain, equals, between,
   greater/less than, etc.). **+ Add group** adds a group of conditions in brackets with its
   own ALL / ANY, to mix the two: Match ALL with "Account is Compte perso" and an ANY group
   "Payee contains Deliveroo / Payee contains Uber Eats" finds the Deliveroo or Uber Eats
   transactions of that account only. A group goes one level deep, an empty group is
-  ignored, and a saved filter or a link keeps its groups. In **contains**, **starts with** and **ends with** (and in
+  ignored, and a saved filter or a link keeps its groups. In **contains**, **does not contain**, **starts with** and **ends with** (and in
   the simple filter's search box), `*` stands for any run of characters and `?` for
   exactly one: "Payee contains carte*sncf" finds "CARTE 12/09 SNCF". Every other
   character, `%` and `_` included, is matched as itself. **Account** and **Category** use **is in** / **is not in**
@@ -313,7 +313,8 @@ Two filtering modes are available:
   the bank" section: **Original label**, **Counterparty**, **Bank transaction code /
   type**, **Merchant category code**, **Merchant location**, **Purchase date** and
   **Booking date**. A condition on a field the transaction leaves empty never matches,
-  not even "not equals". Three conditions read one person's own
+  not even "not equals"; the one exception is **does not contain**, so "Memo does not
+  contain refund" also lists the transactions with no memo. Three conditions read one person's own
   figures on a transaction, picked from a second dropdown: **Split weight of**,
   **Share of** and **Balance of** (share minus the part of the amount that person's
   ownership of the account pays, the same Balance as in the list), with =, ≠, <, >,
