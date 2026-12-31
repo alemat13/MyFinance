@@ -28,7 +28,7 @@ Conditions have to be evaluated in Python rather than in SQL, since the
 import preview runs them on rows that exist only in a CSV. `_matches` mirrors
 `filtering.build_condition_expr` operator for operator, including SQL's
 treatment of NULL: a condition on an empty field never matches, not even
-"not equals".
+"not equals"; only "does not contain" does, an empty field containing nothing.
 """
 
 import logging
@@ -176,9 +176,9 @@ def _matches(condition: FilterCondition, state: dict) -> bool:
         # Mirrors filtering.build_condition_expr(): no category named means
         # "is uncategorized" / "has a category".
         return (current is None) == (condition.operator == "eq")
-    if current is None:
-        return False
     op = condition.operator
+    if current is None:
+        return op == "not_contains"
     if condition.field in BOOL_FIELDS:
         return bool(current) == coerce_bool(condition.value)
     if condition.field in TEXT_FIELDS:
@@ -189,6 +189,7 @@ def _matches(condition: FilterCondition, state: dict) -> bool:
         return bool(
             {
                 "contains": re.search(pattern, text, re.DOTALL),
+                "not_contains": not re.search(pattern, text, re.DOTALL),
                 "starts_with": re.match(pattern, text, re.DOTALL),
                 "ends_with": re.search(f"(?:{pattern})\\Z", text, re.DOTALL),
             }[op]

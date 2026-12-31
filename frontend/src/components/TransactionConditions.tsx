@@ -58,7 +58,7 @@ export const USER_FIELDS: FilterField[] = [
 const ABS_FIELDS: FilterField[] = ['amount_abs', 'split_share_abs', 'split_balance_abs']
 /** Text operators where `*` matches any run of characters and `?` exactly one
  * (filtering.like_pattern() on the server, mirrored by rules). */
-const WILDCARD_OPERATORS = new Set(['contains', 'starts_with', 'ends_with'])
+const WILDCARD_OPERATORS = new Set(['contains', 'not_contains', 'starts_with', 'ends_with'])
 const WILDCARD_HINT = '* matches any characters, ? exactly one'
 
 /** Fields a search can use but a rule cannot: the per-user figures (an
@@ -90,6 +90,7 @@ const isMonthField = (field: FilterField) => field === 'accounting_month'
 
 const TEXT_OPERATORS = [
   { value: 'contains', label: 'contains' },
+  { value: 'not_contains', label: 'does not contain' },
   { value: 'equals', label: 'equals' },
   { value: 'not_equals', label: 'not equals' },
   { value: 'starts_with', label: 'starts with' },

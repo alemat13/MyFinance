@@ -206,6 +206,8 @@ def test_operators_mirror_the_filter(db, sample_account):
     match = lambda **c: transaction_rules._matches(transaction_rules.FilterCondition(**c), state)
 
     assert match(field="payee", operator="contains", value="MARKET")
+    assert match(field="payee", operator="not_contains", value="leclerc")
+    assert not match(field="payee", operator="not_contains", value="car*MARKET")
     assert match(field="payee", operator="starts_with", value="carre")
     assert match(field="payee", operator="ends_with", value="market")
     assert match(field="payee", operator="equals", value="carrefour market")
@@ -231,6 +233,8 @@ def test_operators_mirror_the_filter(db, sample_account):
     assert match(field="account_id", operator="eq", value=sample_account.id)
     # As in SQL, a condition on an empty field never matches, not even "is not".
     assert not match(field="memo", operator="not_equals", value="x")
+    # Except "does not contain": an empty field contains nothing.
+    assert match(field="memo", operator="not_contains", value="x")
     assert not match(field="category_id", operator="ne", value=1)
     # No category named: "is" matches an uncategorized row, "is not" a filed one.
     assert match(field="category_id", operator="eq", value=None)
