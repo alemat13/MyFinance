@@ -83,6 +83,9 @@ def _text_expr(column, condition: FilterCondition):
     lowered = func.lower(column)
     if condition.operator == "contains":
         return lowered.like(f"%{like_pattern(value)}%", escape="\\")
+    if condition.operator == "not_contains":
+        # An empty field contains nothing, so unlike "not equals" it matches.
+        return or_(column.is_(None), lowered.notlike(f"%{like_pattern(value)}%", escape="\\"))
     if condition.operator == "equals":
         return lowered == value
     if condition.operator == "not_equals":

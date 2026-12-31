@@ -13,7 +13,7 @@ from .transactions import (
     TransactionOut,
 )
 
-TEXT_OPERATORS = {"contains", "equals", "not_equals", "starts_with", "ends_with"}
+TEXT_OPERATORS = {"contains", "not_contains", "equals", "not_equals", "starts_with", "ends_with"}
 NUMERIC_OPERATORS = {"eq", "ne", "gt", "gte", "lt", "lte", "between"}
 DATE_OPERATORS = {"on", "before", "after", "between"}
 # The month a transaction counts toward (its date shifted by its
